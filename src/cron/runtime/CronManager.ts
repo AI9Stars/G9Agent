@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import type { SessionConfigOverrides } from "../../always-on/runtime/SessionConfigOverrides.js";
 import type { Gateway } from "../../gateway/index.js";
 import type { TelemetryClient } from "../../telemetry/index.js";
-import type { PilotDeckToolDefinition } from "../../tool/index.js";
+import type { G9AgentToolDefinition } from "../../tool/index.js";
 import { resolveProjectIdentityPath } from "../../pilot/paths.js";
 import type { CronConfig } from "../config/parseCronConfig.js";
 import type {
@@ -57,7 +57,7 @@ export class CronManager {
   private readonly runtimes = new Map<string, CronRuntime>();
   private readonly runtimesByDirectory = new Map<string, CronRuntime>();
   private readonly starting = new Map<CronRuntime, Promise<void>>();
-  private readonly tools: PilotDeckToolDefinition[];
+  private readonly tools: G9AgentToolDefinition[];
   private gateway?: Gateway;
   private started = false;
   private readonly reminders: CronReminderStore;
@@ -72,7 +72,7 @@ export class CronManager {
     this.reminders = new CronReminderStore(resolve(this.pilotHome, "cron", "reminders.json"));
   }
 
-  getTools(): PilotDeckToolDefinition[] {
+  getTools(): G9AgentToolDefinition[] {
     return this.config.enabled ? [...this.tools] : [];
   }
 
@@ -116,7 +116,7 @@ export class CronManager {
   }
 
   async createTask(input: CronCreateInput): Promise<CronCreateResult> {
-    if (!this.config.enabled) throw new Error("Cron is disabled. Enable it in pilotdeck.yaml to create tasks.");
+    if (!this.config.enabled) throw new Error("Cron is disabled. Enable it in g9agent.yaml to create tasks.");
     const requested = input.projectKey === "general" ? this.pilotHome : requireProjectKey(input.projectKey);
     // Check before creating a runtime, project marker, or durable task. Agent
     // tools and Gateway/Web requests share this creation boundary.
@@ -129,7 +129,7 @@ export class CronManager {
     }
     let workspaceCwd = input.workspaceCwd;
     if (projectKey === this.pilotHome && !workspaceCwd) {
-      const configured = process.env.PILOTDECK_GENERAL_WORKSPACE_DIRECTORY?.trim();
+      const configured = process.env.G9AGENT_GENERAL_WORKSPACE_DIRECTORY?.trim();
       if (configured) workspaceCwd = configured.startsWith("~/") ? resolve(homedir(), configured.slice(2)) : configured;
       else {
         try {

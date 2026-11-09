@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react';
 
-const key = 'pilotdeck-settings';
-const changed = 'pilotdeck-settings-changed';
+const key = 'g9agent-settings';
+const changed = 'g9agent-settings-changed';
 export type ProjectSortOrder = 'name' | 'date';
 
 function readSettings() {

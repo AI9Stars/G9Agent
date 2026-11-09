@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { authenticatedFetch } from '../../utils/api';
 import type { Project } from '../../types/app';
 
-export const REMOTE_FILES_CHANGED = 'pilotdeck:remote-files-changed';
+export const REMOTE_FILES_CHANGED = 'g9agent:remote-files-changed';
 export type RemoteStatus = { state: 'connecting' | 'connected' | 'reconnecting' | 'disconnected'; error?: string };
 export function useRemoteWorkspace(project: Project | null): RemoteStatus & { retry: () => void } {
   const [retryToken, setRetryToken] = useState(0);

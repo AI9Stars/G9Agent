@@ -1,7 +1,8 @@
 import type { SystemNotification } from '../../shared/notifications';
+import { productName } from '../../../apps/desktop/src/brand';
 
 export async function notificationWorkerMessage(type: string, value: unknown) {
-  if (window.pilotdeckDesktop || !('serviceWorker' in navigator)) return undefined;
+  if (window.g9agentDesktop || !('serviceWorker' in navigator)) return undefined;
   let registration;
   try { registration = await navigator.serviceWorker.getRegistration(); } catch { return undefined; }
   const worker = registration?.active;
@@ -16,26 +17,26 @@ export async function notificationWorkerMessage(type: string, value: unknown) {
 }
 
 export async function showSystemNotification(payload: SystemNotification) {
-  if (window.pilotdeckDesktop?.showNotification) return window.pilotdeckDesktop.showNotification(payload);
+  if (window.g9agentDesktop?.showNotification) return window.g9agentDesktop.showNotification(payload);
   if (!('Notification' in window) || Notification.permission !== 'granted') return false;
   const handled = await notificationWorkerMessage('notification:show', payload);
   if (handled !== undefined) return handled;
   const notification = new Notification(payload.title, { body: payload.body, silent: payload.silent,
-    icon: '/logo-256.png?v=pico1', badge: '/icons/badge.png?v=pico1',
+    icon: '/logo-256.png?v=g9agent3', badge: '/icons/badge.png?v=g9agent3',
     tag: payload.data.reminderId ? `${payload.data.scope}:reminder:${payload.data.reminderId}` : `${payload.data.scope}:${payload.data.sessionId}`,
     requireInteraction: payload.persistent === true, data: payload.data });
   notification.onclick = () => {
     if (payload.data.kind !== 'reminder') notification.close();
     window.focus();
-    window.dispatchEvent(new CustomEvent('pilotdeck:notification-navigate', { detail: payload.data }));
+    window.dispatchEvent(new CustomEvent('g9agent:notification-navigate', { detail: payload.data }));
   };
   return true;
 }
 
 /** Web/PWA has no global counter. Clear badges left by an older deployment. */
 export async function clearWebNotificationBadge() {
-  if (window.pilotdeckDesktop) return;
-  document.title = 'PilotDeck';
+  if (window.g9agentDesktop) return;
+  document.title = productName(document.documentElement.lang);
   const badge = navigator as Navigator & { clearAppBadge?: () => Promise<void> };
   await badge.clearAppBadge?.();
 }

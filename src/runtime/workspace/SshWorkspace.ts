@@ -63,10 +63,10 @@ export class SshConnection {
     });
   }
   private async install(): Promise<string> {
-    const platform = (await this.short("printf '\\nPILOTDECK_PLATFORM='; uname -sm")).split("PILOTDECK_PLATFORM=").at(-1)?.trim();
+    const platform = (await this.short("printf '\\nG9AGENT_PLATFORM='; uname -sm")).split("G9AGENT_PLATFORM=").at(-1)?.trim();
     const arch = platform === "Linux x86_64" ? "x64" : platform === "Linux aarch64" ? "arm64" : undefined;
     if (!arch) throw new Error(`Remote workspaces require Linux x64 or ARM64; received ${platform}.`);
-    let directory = this.workerDirectory ?? process.env.PILOTDECK_WORKER_DIR;
+    let directory = this.workerDirectory ?? process.env.G9AGENT_WORKER_DIR;
     if (!directory) {
       for (const levels of ["../../../", "../../../../"]) {
         const candidate = resolve(dirname(fileURLToPath(import.meta.url)), levels, "resources/remote-worker");
@@ -79,8 +79,8 @@ export class SshConnection {
     if (!asset || !/^[a-f0-9]{64}$/.test(asset.sha256) || !/^[a-zA-Z0-9_.-]+$/.test(asset.file)) throw new Error(`Missing verified Linux ${arch} worker. Build or install the remote-worker release assets.`);
     const bytes = await readFile(join(directory, asset.file));
     if (createHash("sha256").update(bytes).digest("hex") !== asset.sha256) throw new Error("Worker checksum mismatch.");
-    const server = this.serverDirectory ? "'" + this.serverDirectory.replace(/'/g, "'\"'\"'") + "'" : '"$HOME/.pilotdeck-server"';
-    const bin = `${server}/bin/${asset.sha256}`, executable = `${bin}/pilotdeck-worker`;
+    const server = this.serverDirectory ? "'" + this.serverDirectory.replace(/'/g, "'\"'\"'") + "'" : '"$HOME/.g9agent-server"';
+    const bin = `${server}/bin/${asset.sha256}`, executable = `${bin}/g9agent-worker`;
     const present = await this.short(`test -x ${executable} && test "$(sha256sum ${executable} | cut -d ' ' -f 1)" = "${asset.sha256}" && printf ready || printf missing`);
     if (present !== "ready") {
       const temporary = `${executable}.${randomUUID()}.tmp`;

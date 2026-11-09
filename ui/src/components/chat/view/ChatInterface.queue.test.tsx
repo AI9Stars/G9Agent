@@ -105,8 +105,8 @@ const createChatSessionState = (overrides: Record<string, unknown> = {}) => ({
   canAbortSession: true, setCanAbortSession: vi.fn(), isAborting: false, setIsAborting: vi.fn(),
   setIsUserScrolledUp: vi.fn(), tokenBudget: null, setTokenBudget: vi.fn(), visibleMessageCount: 0,
   visibleMessages: [], loadEarlierMessages: vi.fn(), loadAllMessages: vi.fn(), allMessagesLoaded: true,
-  isLoadingAllMessages: false, claudeStatus: null, pilotDeckStatus: null, setClaudeStatus: vi.fn(),
-  setPilotDeckStatus: vi.fn(), createDiff: vi.fn(), scrollContainerRef: { current: null },
+  isLoadingAllMessages: false, claudeStatus: null, g9agentStatus: null, setClaudeStatus: vi.fn(),
+  setG9AgentStatus: vi.fn(), createDiff: vi.fn(), scrollContainerRef: { current: null },
   scrollToBottom: vi.fn(), scheduleScrollToBottom: vi.fn(), handleScroll: vi.fn(),
   ...overrides,
 });
@@ -124,7 +124,7 @@ describe('ChatInterface queue integration', () => {
     queueMocks.useSessionInputQueue.mockReturnValue(queue);
     const props = {
       selectedProject: { name: 'fixture', displayName: 'fixture', fullPath: '/fixture' },
-      selectedSession: { id: 'web:s_queue', provider: 'pilotdeck' as const },
+      selectedSession: { id: 'web:s_queue', provider: 'g9agent' as const },
       ws: null, sendMessage: vi.fn(),
     };
     const view = render(<ChatInterface {...props} sendByCtrlEnter />);
@@ -147,7 +147,7 @@ describe('ChatInterface queue integration', () => {
     queueMocks.useChatSessionState.mockReturnValue(createChatSessionState({ isLoading: false, currentSessionId: 'cron:task' }));
     const props = {
       selectedProject: { name: 'fixture', displayName: 'fixture', fullPath: '/fixture' },
-      selectedSession: { id: 'cron:task', provider: 'pilotdeck' as const },
+      selectedSession: { id: 'cron:task', provider: 'g9agent' as const },
       ws: null, sendMessage: vi.fn(), sessionScope: 'task' as const,
     };
     const view = render(<ChatInterface {...props} emptyState={<p>Waiting for the first run</p>} />);
@@ -202,7 +202,7 @@ describe('ChatInterface queue integration', () => {
     const fork = vi.spyOn(api, 'forkSession').mockResolvedValue({ ok: true, json: async () => ({ newSessionId: 'web:fork', prefillText: 'Continue drawing' }) } as Response);
     const navigate = vi.fn();
     try {
-      render(<ChatInterface {...({ selectedProject: { name: 'PilotDeck', fullPath: '/workspace/PilotDeck' },
+      render(<ChatInterface {...({ selectedProject: { name: 'G9Agent', fullPath: '/workspace/G9Agent' },
         selectedSession: { id: 'web:s_queue' }, ws: { readyState: WebSocket.OPEN }, sendMessage: vi.fn(), onNavigateToSession: navigate,
       } as any)} />);
       expect(screen.getByRole('button', { name: 'Edit message' })).toBeTruthy();
@@ -225,7 +225,7 @@ describe('ChatInterface queue integration', () => {
       const onClose = () => { close(); setOpen(false); };
       return <>
         <ChatInterface {...({
-          selectedProject: { name: 'PilotDeck', fullPath: '/workspace/PilotDeck' },
+          selectedProject: { name: 'G9Agent', fullPath: '/workspace/G9Agent' },
           selectedSession: { id: 'web:s_queue' }, ws: { readyState: WebSocket.OPEN },
           sendMessage: vi.fn(), processingSessions: new Set(['web:s_queue']),
         } as any)} />
@@ -267,7 +267,7 @@ describe('ChatInterface queue integration', () => {
     });
 
     render(<ChatInterface {...({
-      selectedProject: { name: 'PilotDeck', path: '/workspace/PilotDeck', fullPath: '/workspace/PilotDeck' },
+      selectedProject: { name: 'G9Agent', path: '/workspace/G9Agent', fullPath: '/workspace/G9Agent' },
       selectedSession: { id: 'web:s_queue' },
       ws: { readyState: WebSocket.OPEN },
       sendMessage: vi.fn(),
@@ -276,7 +276,7 @@ describe('ChatInterface queue integration', () => {
 
     expect(queueMocks.useSessionInputQueue).toHaveBeenCalledWith(expect.objectContaining({
       sessionId: 'web:s_queue',
-      projectPath: '/workspace/PilotDeck',
+      projectPath: '/workspace/G9Agent',
     }));
     expect(screen.getByRole('region', { name: 'Queued messages' })).toBeTruthy();
     expect(screen.getByText('Keep the main queue')).toBeTruthy();
@@ -302,10 +302,10 @@ describe('ChatInterface queue integration', () => {
 
     const props = {
       selectedProject: {
-        name: 'PilotDeck',
-        displayName: 'PilotDeck',
-        path: '/workspace/PilotDeck',
-        fullPath: '/workspace/PilotDeck',
+        name: 'G9Agent',
+        displayName: 'G9Agent',
+        path: '/workspace/G9Agent',
+        fullPath: '/workspace/G9Agent',
       },
       selectedSession: { id: 'web:s_queue' },
       ws: null,
@@ -333,8 +333,8 @@ describe('ChatInterface queue integration', () => {
 
   it.each([
     { kind: 'bound workspace', selectedProject: null,
-      workspaceBinding: { name: 'pilotdeck', displayName: 'PilotDeck', fullPath: '/workspace/PilotDeck' },
-      greeting: 'What do you want us to build in PilotDeck?' },
+      workspaceBinding: { name: 'g9agent', displayName: 'G9Agent', fullPath: '/workspace/G9Agent' },
+      greeting: 'What do you want us to build in G9Agent?' },
     { kind: 'general conversation',
       selectedProject: { name: 'general', displayName: 'general', fullPath: '/workspace/general' },
       workspaceBinding: undefined, greeting: "What's on the plan today?" },

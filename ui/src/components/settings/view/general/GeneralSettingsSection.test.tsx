@@ -26,14 +26,14 @@ async function openGeneral() {
 
 it('normalizes invalid editor values without rewriting untouched preferences or permission settings', async () => {
   localStorage.setItem('codeEditorFontSize', 'NaN');
-  localStorage.setItem('pilotdeck-settings', JSON.stringify({ allowedTools: ['fixture'] }));
+  localStorage.setItem('g9agent-settings', JSON.stringify({ allowedTools: ['fixture'] }));
   const write = vi.spyOn(Storage.prototype, 'setItem');
   await openGeneral();
   expect(write).not.toHaveBeenCalled();
   const size = screen.getByRole<HTMLSelectElement>('combobox', { name: 'Font Size' });
   expect(size.value).toBe('14');
   fireEvent.change(screen.getByRole('combobox', { name: 'Project Sorting' }), { target: { value: 'name' } });
-  expect(JSON.parse(localStorage.getItem('pilotdeck-settings')!)).toMatchObject({
+  expect(JSON.parse(localStorage.getItem('g9agent-settings')!)).toMatchObject({
     allowedTools: ['fixture'], projectSortOrder: 'name',
   });
   fireEvent.click(screen.getByRole('switch', { name: 'Word Wrap' }));
@@ -44,7 +44,7 @@ it('normalizes invalid editor values without rewriting untouched preferences or 
 
 it('keeps the last stored controls and reports failed updates instead of showing a success toast', async () => {
   const success = vi.fn();
-  window.addEventListener('pilotdeck:settings-success', success);
+  window.addEventListener('g9agent:settings-success', success);
   try {
     await openGeneral();
     vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('read only'); });
@@ -58,6 +58,6 @@ it('keeps the last stored controls and reports failed updates instead of showing
     expect(screen.getAllByRole('alert')).toHaveLength(2);
     expect(success).not.toHaveBeenCalled();
   } finally {
-    window.removeEventListener('pilotdeck:settings-success', success);
+    window.removeEventListener('g9agent:settings-success', success);
   }
 });

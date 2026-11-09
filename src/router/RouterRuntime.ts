@@ -20,7 +20,7 @@ import {
   type RouterModelRef,
 } from "./config/schema.js";
 import type {
-  PilotDeckCustomRouter,
+  G9AgentCustomRouter,
   CustomRouterRegistry,
 } from "./customRouter/customRouter.js";
 import { noopCustomRouterRegistry } from "./customRouter/customRouter.js";
@@ -356,7 +356,7 @@ export function createRouterRuntime(
     if (!config.customRouter) {
       return undefined;
     }
-    const router: PilotDeckCustomRouter | undefined = customRouters.lookupRouter(
+    const router: G9AgentCustomRouter | undefined = customRouters.lookupRouter(
       config.customRouter.extensionId,
     );
     if (!router) {
@@ -373,7 +373,7 @@ export function createRouterRuntime(
       });
     } catch (error) {
       events.emit({
-        type: "pilotdeck_router_custom_failed",
+        type: "g9agent_router_custom_failed",
         sessionId: input.sessionId,
         extensionId: config.customRouter.extensionId,
         reason: error instanceof Error ? error.message : String(error),
@@ -492,7 +492,7 @@ export function createRouterRuntime(
         if (tokenSaver) {
           if (tokenSaver.failureReason) {
             events.emit({
-              type: "pilotdeck_router_token_saver_failed",
+              type: "g9agent_router_token_saver_failed",
               sessionId: input.sessionId,
               reason: tokenSaver.failureReason,
               fallbackTier: tokenSaver.tier,
@@ -601,7 +601,7 @@ export function createRouterRuntime(
     });
 
     events.emit({
-      type: "pilotdeck_router_decision",
+      type: "g9agent_router_decision",
       sessionId: input.sessionId,
       decision,
     });
@@ -754,7 +754,7 @@ export function createRouterRuntime(
         // Charge only a candidate that passed projection and will actually dispatch.
         if (!retryBudget.take()) break;
         events.emit({
-          type: "pilotdeck_router_fallback",
+          type: "g9agent_router_fallback",
           sessionId: ctx.sessionId,
           turnId: ctx.turnId,
           scenarioType: attemptDecision.scenarioType,
@@ -831,7 +831,7 @@ export function createRouterRuntime(
             // The dispatched provider has now applied its own retry limit.
             reportFallback = false;
             events.emit({
-              type: "pilotdeck_router_retry_progress", sessionId: ctx.sessionId, turnId: ctx.turnId,
+              type: "g9agent_router_retry_progress", sessionId: ctx.sessionId, turnId: ctx.turnId,
               attempt: retryBudget.used, maxAttempts: retryBudget.limit, delayMs: 0,
               reason: "fallback", provider: attempt.provider, model: attempt.model,
             });
@@ -893,10 +893,10 @@ export function createRouterRuntime(
               ? Math.min(outcome.error.retryAfterMs, transientMaxDelayMs)
               : calculateLiteLLMRetryDelay(transientRetryCount, transientBaseDelayMs, transientMaxDelayMs);
             console.warn(
-              `[PilotDeck] transientRetry: ${outcome.error.code} (attempt ${transientRetryCount + 1}/${transientRetryMax}, delay=${Math.round(delay)}ms)`,
+              `[G9Agent] transientRetry: ${outcome.error.code} (attempt ${transientRetryCount + 1}/${transientRetryMax}, delay=${Math.round(delay)}ms)`,
             );
             events.emit({
-              type: "pilotdeck_router_transient_retry",
+              type: "g9agent_router_transient_retry",
               sessionId: ctx.sessionId,
               turnId: ctx.turnId,
               attempt: transientRetryCount + 1,
@@ -906,7 +906,7 @@ export function createRouterRuntime(
               errorCode: outcome.error.code,
             });
             events.emit({
-              type: "pilotdeck_router_retry_progress",
+              type: "g9agent_router_retry_progress",
               sessionId: ctx.sessionId,
               turnId: ctx.turnId,
               attempt: retryBudget.used,
@@ -947,11 +947,11 @@ export function createRouterRuntime(
           zeroUsageAttempt < zeroUsageMax && retryBudget.take()
         ) {
           console.warn(
-            `[PilotDeck] zeroUsageRetry: empty response from ${attempt.provider}/${attempt.model} ` +
+            `[G9Agent] zeroUsageRetry: empty response from ${attempt.provider}/${attempt.model} ` +
             `(attempt ${zeroUsageAttempt}/${zeroUsageMax}, session=${ctx.sessionId})`,
           );
           events.emit({
-            type: "pilotdeck_router_zero_usage_retry",
+            type: "g9agent_router_zero_usage_retry",
             sessionId: ctx.sessionId,
             turnId: ctx.turnId,
             attempt: zeroUsageAttempt,
@@ -959,7 +959,7 @@ export function createRouterRuntime(
             model: attempt.model,
           });
           events.emit({
-            type: "pilotdeck_router_retry_progress",
+            type: "g9agent_router_retry_progress",
             sessionId: ctx.sessionId,
             turnId: ctx.turnId,
             attempt: retryBudget.used,
@@ -1045,7 +1045,7 @@ export function createRouterRuntime(
 
     if (lastError && lastAttempt) {
       events.emit({
-        type: "pilotdeck_router_execute_failed",
+        type: "g9agent_router_execute_failed",
         sessionId: ctx.sessionId,
         turnId: ctx.turnId,
         scenarioType: lastDecision.scenarioType,
@@ -1086,7 +1086,7 @@ export function createRouterRuntime(
       const target = { id: `${decision.provider}/${decision.model}`, provider: decision.provider, model: decision.model };
       const error = projectionError ?? incompatibleRequestError(target, baseRequest);
       events.emit({
-        type: "pilotdeck_router_execute_failed",
+        type: "g9agent_router_execute_failed",
         sessionId: ctx.sessionId,
         turnId: ctx.turnId,
         scenarioType: decision.scenarioType,
@@ -1345,7 +1345,7 @@ async function* streamAttempt(
       },
       onRetryProgress(progress) {
         events.emit({
-          type: "pilotdeck_router_retry_progress",
+          type: "g9agent_router_retry_progress",
           sessionId: ctx.sessionId,
           turnId: ctx.turnId,
           attempt: progress.attempt,

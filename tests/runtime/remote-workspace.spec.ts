@@ -20,9 +20,9 @@ import { runWorkspaceFileOperation } from '../../src/session/checkpoints/workspa
 import { runRepositoryOperation } from '../../src/session/checkpoints/repositoryOperation.js';
 import { remoteGit, remoteFileFingerprint } from '../../src/runtime/workspace/remoteGit.js';
 import { RemoteInstructionDiscovery } from '../../src/runtime/workspace/RemoteInstructionDiscovery.js';
-import type { PilotDeckToolRuntimeContext } from '../../src/tool/protocol/types.js';
+import type { G9AgentToolRuntimeContext } from '../../src/tool/protocol/types.js';
 
-const binary = process.env.PILOTDECK_TEST_WORKER_BINARY ?? resolve('packages/remote-worker/target/release/pilotdeck-worker');
+const binary = process.env.G9AGENT_TEST_WORKER_BINARY ?? resolve('packages/remote-worker/target/release/g9agent-worker');
 test('remote tools, user edits, checkpoint restore, Git and finite terminal leases use the registered server directory', { skip: !existsSync(binary), timeout: 30_000 }, async t => {
   const base = await realpath(await mkdtemp('/tmp/pdws-'));
   const generation = 'b'.repeat(64), server = join(base, 'worker');
@@ -75,7 +75,7 @@ test('remote tools, user edits, checkpoint restore, Git and finite terminal leas
     await new Promise<void>(r => { if (worker.exitCode !== null || worker.signalCode) r(); else worker.once('exit', () => r()); });
     await rm(base, { recursive: true, force: true });
   });
-  const context: PilotDeckToolRuntimeContext = { cwd: root, projectKey, sessionId: 'session', turnId: 'turn', fileHistory: history,
+  const context: G9AgentToolRuntimeContext = { cwd: root, projectKey, sessionId: 'session', turnId: 'turn', fileHistory: history,
     permissionMode: 'bypassPermissions', permissionContext: { cwd: root, mode: 'bypassPermissions', additionalWorkingDirectories: [], canPrompt: false, bypassAvailable: true, rules: { allow: [], deny: [], ask: [] } } };
   const invoke = (name: string, input: unknown) => registry.get(name)!.execute(input, context);
   await writeFile(join(root, 'a.txt'), 'before\n');
@@ -104,7 +104,7 @@ test('remote tools, user edits, checkpoint restore, Git and finite terminal leas
   await runWorkspaceFileOperation(projectKey, home, { operation: 'save', path: 'a.txt', content: 'user\n', expectedHash: file.version });
   await assert.rejects(runWorkspaceFileOperation(projectKey, home, { operation: 'save', path: 'a.txt', content: 'stale', expectedHash: file.version }), /CONFLICT/);
   assert.equal(await readFile(join(root, 'a.txt'), 'utf8'), 'user\n');
-  await writeFile(join(root, 'PILOTDECK.md'), 'Synthetic remote instruction');
+  await writeFile(join(root, 'G9AGENT.md'), 'Synthetic remote instruction');
   assert.ok((await new RemoteInstructionDiscovery(projectKey, home, workspace).discover()).some(layer => layer.content.includes('Synthetic remote instruction')));
   await runRepositoryOperation(projectKey, { operation: 'init' }, workspace);
   await runRepositoryOperation(projectKey, { operation: 'stage', files: ['a.txt'], expectedFiles: { 'a.txt': await remoteFileFingerprint(workspace, 'a.txt') } }, workspace);

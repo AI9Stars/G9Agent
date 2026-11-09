@@ -20,7 +20,7 @@ export function useTaskReminders() {
     let delivered = new Set<string>(), dismissals = new Set<string>();
     const inFlight = new Map<string, Promise<void>>();
     const changes = new Map<string, ScheduledTaskReminder | null>();
-    const key = () => `pilotdeck-task-system-notifications-v1:${scope}`;
+    const key = () => `g9agent-task-system-notifications-v1:${scope}`;
     const read = () => {
       delivered = new Set(); dismissals = new Set();
       try {
@@ -47,7 +47,7 @@ export function useTaskReminders() {
     };
     const closeSystem = (id: string) => {
       if (!scope) return;
-      void window.pilotdeckDesktop?.dismissSystemNotification?.({ scope, id }).catch(() => {});
+      void window.g9agentDesktop?.dismissSystemNotification?.({ scope, id }).catch(() => {});
       void notificationWorkerMessage('notification:task-dismiss', { scope, id });
     };
     const acknowledge = async (value: { scope: string; id: string }) => {
@@ -64,13 +64,13 @@ export function useTaskReminders() {
       } catch (error) { console.warn('Scheduled reminder acknowledgement deferred:', error); }
     };
     const deliver = (reminder: ScheduledTaskReminder, recovery: boolean) => {
-      if (!active || !scope || !preferences.enabled || (!window.pilotdeckDesktop && delivered.has(reminder.id)) || changes.get(reminder.id) === null) return Promise.resolve();
+      if (!active || !scope || !preferences.enabled || (!window.g9agentDesktop && delivered.has(reminder.id)) || changes.get(reminder.id) === null) return Promise.resolve();
       if (inFlight.has(reminder.id)) return inFlight.get(reminder.id)!;
       const expectedScope = scope;
       const version = scopeVersion;
       const work = (async () => {
         try {
-          await window.pilotdeckDesktop?.setNotificationScope?.(expectedScope);
+          await window.g9agentDesktop?.setNotificationScope?.(expectedScope);
           if (!active || version !== scopeVersion || changes.get(reminder.id) === null) return;
           const payload = buildTaskReminderNotification(reminder, preferences, i18n.language, expectedScope);
           if (recovery) payload.silent = true;
@@ -111,9 +111,9 @@ export function useTaskReminders() {
         const merged = new Map<string, ScheduledTaskReminder>((snapshot.reminders || []).map((item: ScheduledTaskReminder) => [item.id, item]));
         for (const [key, item] of changes) { if (item) merged.set(key, item); else merged.delete(key); }
         const identities = { scope: snapshot.scope, ids: [...merged.keys()] };
-        await window.pilotdeckDesktop?.setNotificationScope?.(snapshot.scope);
+        await window.g9agentDesktop?.setNotificationScope?.(snapshot.scope);
         if (!current()) return;
-        await window.pilotdeckDesktop?.reconcileSystemNotifications?.(identities);
+        await window.g9agentDesktop?.reconcileSystemNotifications?.(identities);
         if (!current()) return;
         await notificationWorkerMessage('notification:task-reconcile', identities);
         // Recover only notifications this client never successfully handed to the OS.
@@ -136,7 +136,7 @@ export function useTaskReminders() {
       if (event.data?.type === 'notification:task-dismissed') void acknowledge(event.data);
       else receive(event.data);
     };
-    const unsubscribeDismiss = window.pilotdeckDesktop?.onSystemNotificationDismiss?.(value => { void acknowledge(value); });
+    const unsubscribeDismiss = window.g9agentDesktop?.onSystemNotificationDismiss?.(value => { void acknowledge(value); });
     const focused = () => { if (document.visibilityState === 'visible') void reload(); };
     navigator.serviceWorker?.addEventListener('message', worker);
     navigator.serviceWorker?.addEventListener('controllerchange', focused);

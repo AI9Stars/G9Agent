@@ -7,7 +7,7 @@ import { join, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-const binary = process.env.PILOTDECK_TEST_WORKER_BINARY ?? resolve("packages/remote-worker/target/release/pilotdeck-worker");
+const binary = process.env.G9AGENT_TEST_WORKER_BINARY ?? resolve("packages/remote-worker/target/release/g9agent-worker");
 const generation = "a".repeat(64);
 class Client {
   socket!: Socket; epoch?: string; buffer = "";

@@ -11,7 +11,7 @@ import { ConnectionInUseError, connectionProjects, deleteConnection, readConnect
 import { changedRemoteProjects, connectionFor, remoteWorkspaceFor, SshConnection } from '../../src/runtime/workspace/SshWorkspace.js';
 
 test('connection identity survives rename, edits apply to future owners, and references prevent deletion', async t => {
-  const home = await mkdtemp(join(tmpdir(), 'pilotdeck-connections-'));
+  const home = await mkdtemp(join(tmpdir(), 'g9agent-connections-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   const original = await saveConnection(home, { name: 'Development', host: 'dev.example.test' });
   const { projectKey } = await registerRemoteProject(home, original.id, '/srv/app', 'SSH application');
@@ -44,7 +44,7 @@ test('connection identity survives rename, edits apply to future owners, and ref
 });
 
 test('deletion and project registration serialize on the connection identity', async t => {
-  const home = await mkdtemp(join(tmpdir(), 'pilotdeck-connection-race-'));
+  const home = await mkdtemp(join(tmpdir(), 'g9agent-connection-race-'));
   t.after(() => rm(home, { recursive: true, force: true }));
   const profile = await saveConnection(home, { name: 'Fixture', host: 'example.test' });
   let release!: () => void;

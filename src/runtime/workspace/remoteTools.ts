@@ -4,8 +4,8 @@ import { validateTerminalInput } from "../terminal/PersistentTerminalRuntime.js"
 import { sanitizeSessionIdForPath } from "../../session/storage/ProjectSessionStorage.js";
 import { join, posix } from "node:path";
 import type { ToolRegistry } from "../../tool/registry/ToolRegistry.js";
-import type { PilotDeckToolDefinition, PilotDeckToolRuntimeContext } from "../../tool/protocol/types.js";
-import { PilotDeckToolRuntimeError } from "../../tool/protocol/errors.js";
+import type { G9AgentToolDefinition, G9AgentToolRuntimeContext } from "../../tool/protocol/types.js";
+import { G9AgentToolRuntimeError } from "../../tool/protocol/errors.js";
 import { classifyBashPermission } from "../../tool/builtin/bash/permissions.js";
 import { createReadFileTool } from "../../tool/builtin/readFile.js";
 import { editNotebookContent } from "../../tool/builtin/editNotebook.js";
@@ -20,7 +20,7 @@ const missing = (e: unknown) => /No such file or directory|os error 2\b/.test(St
 const output = (text: string, data?: unknown) => ({ content: [{ type: "text" as const, text }], ...(data === undefined ? {} : { data }) });
 
 function checkRemoteCancellation(signal?: AbortSignal): void {
-  if (signal?.aborted) throw new PilotDeckToolRuntimeError("tool_aborted", "Remote tool call cancelled.");
+  if (signal?.aborted) throw new G9AgentToolRuntimeError("tool_aborted", "Remote tool call cancelled.");
 }
 
 /** Keep model schemas and central permissions; replace only the execution host. */
@@ -34,16 +34,16 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
   const releaseConnection = workspace.connection.retain();
   let disposed = false;
   const settle = async (id: string) => { active.delete(id); processOwners.delete(id); const release = releases.get(id); if (release) { releases.delete(id); await release(); } };
-  const ownerFor = (context: PilotDeckToolRuntimeContext) => `${projectKey}:${context.sessionId}`;
-  function isLocalRead(value: unknown, context: PilotDeckToolRuntimeContext): boolean {
+  const ownerFor = (context: G9AgentToolRuntimeContext) => `${projectKey}:${context.sessionId}`;
+  function isLocalRead(value: unknown, context: G9AgentToolRuntimeContext): boolean {
     if (typeof value !== "string" || !isAbsolute(value)) return false;
     const localPath = localResolve(value);
     if (context.allowedReadFiles?.some(path => localResolve(path) === localPath)) return true;
-    const managed = join(projectKey, ".pilotdeck", "tool-results", sanitizeSessionIdForPath(context.sessionId));
+    const managed = join(projectKey, ".g9agent", "tool-results", sanitizeSessionIdForPath(context.sessionId));
     const relative = localRelative(managed, localPath);
     return relative !== ".." && !relative.startsWith(`..${sep}`) && !isAbsolute(relative);
   }
-  function localReadContext(context: PilotDeckToolRuntimeContext, cwd = projectKey): PilotDeckToolRuntimeContext {
+  function localReadContext(context: G9AgentToolRuntimeContext, cwd = projectKey): G9AgentToolRuntimeContext {
     return {
       ...context, cwd, fileHistory: undefined,
       permissionContext: { ...context.permissionContext, cwd, additionalWorkingDirectories: [] },
@@ -58,7 +58,7 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
     if (write && relative.split("/").some(part => [".git", "node_modules", "dist"].includes(part))) throw new Error("Writing to a protected directory is not allowed.");
     return relative || ".";
   }
-  async function mutate(input: any, context: PilotDeckToolRuntimeContext, notebook = false) {
+  async function mutate(input: any, context: G9AgentToolRuntimeContext, notebook = false) {
     const relative = pathOf(input.file_path ?? input.notebook_path, true);
     const filePath = join(projectKey, relative), key = `${context.sessionId}:${relative}`;
     const work = async () => {
@@ -113,7 +113,7 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
       }
       continue;
     }
-    const tool: PilotDeckToolDefinition<any> = {
+    const tool: G9AgentToolDefinition<any> = {
       ...original,
       executionLocation: "workspace",
       description: (original.name === "terminal"
@@ -127,14 +127,14 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
         if (disposed) throw new Error("Remote session resources were disposed.");
         checkRemoteCancellation(context.abortSignal);
         const owner = ownerFor(context); owners.add(owner);
-        if (input.command && classifyBashPermission(input.command).type === "deny") throw new PilotDeckToolRuntimeError("permission_denied", "Dangerous command denied.");
+        if (input.command && classifyBashPermission(input.command).type === "deny") throw new G9AgentToolRuntimeError("permission_denied", "Dangerous command denied.");
         switch (original.name) {
           case "read_file": {
             if (isLocalRead(input.file_path, context)) {
               return original.execute(input, localReadContext(context));
             }
             const relative = pathOf(input.file_path), file = await workspace.read(relative);
-            const cacheRoot = join(projectKey, ".pilotdeck", "remote-read"); await mkdir(cacheRoot, { recursive: true });
+            const cacheRoot = join(projectKey, ".g9agent", "remote-read"); await mkdir(cacheRoot, { recursive: true });
             const cache = await mkdtemp(join(cacheRoot, "file-"));
             // Linux names may contain backslashes, drive syntax or Windows device
             // names. Never interpret the remote path as a local cache pathname.
@@ -149,7 +149,7 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
               const readInput = { ...input, file_path: filename };
               const readContext = { ...localReadContext(context, cache), readFileState: new Map(), writeSnapshots: new Map() };
               const validation = await reader.validateInput?.(readInput, readContext);
-              if (validation?.ok === false) throw new PilotDeckToolRuntimeError("invalid_tool_input", validation.issues.map(issue => issue.message).join(" "));
+              if (validation?.ok === false) throw new G9AgentToolRuntimeError("invalid_tool_input", validation.issues.map(issue => issue.message).join(" "));
               const result = await reader.execute(validation?.ok ? validation.input ?? readInput : readInput, readContext);
               if (readContext.writeSnapshots.has(local)) snapshots.set(`${context.sessionId}:${relative}`, file.version);
               return { ...result, data: { ...(typeof result.data === "object" ? result.data : {}), filePath: posix.join(workspace.location.rootPath, relative), version: file.version } };
@@ -194,8 +194,8 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
                 processId = id; active.add(id); processOwners.set(id, owner); if (release) releases.set(id, release);
               } });
               await settle(result.processId);
-              if (context.abortSignal?.aborted) throw new PilotDeckToolRuntimeError("tool_aborted", "Remote command cancelled.", result);
-              if (result.exitCode !== 0) throw new PilotDeckToolRuntimeError("tool_execution_failed", `Remote command exited with code ${result.exitCode}.\n${result.stderr || result.stdout}`, { command: input.command, ...result });
+              if (context.abortSignal?.aborted) throw new G9AgentToolRuntimeError("tool_aborted", "Remote command cancelled.", result);
+              if (result.exitCode !== 0) throw new G9AgentToolRuntimeError("tool_execution_failed", `Remote command exited with code ${result.exitCode}.\n${result.stderr || result.stdout}`, { command: input.command, ...result });
               return output(`exitCode=${result.exitCode}${result.truncated ? " output_truncated=true" : ""}\n${result.stdout}${result.stderr}`, result);
             } catch (error) {
               if (!processId) await release?.();
@@ -212,13 +212,13 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
           case "task_wait": case "task_output": {
             const started = Date.now(), waiting = original.name === "task_wait";
             const timeout = input.timeoutMs ?? 600_000;
-            if (waiting && (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > 600_000)) throw new PilotDeckToolRuntimeError("invalid_tool_input", "timeoutMs must be between 0 and 600000.");
+            if (waiting && (!Number.isSafeInteger(timeout) || timeout < 0 || timeout > 600_000)) throw new G9AgentToolRuntimeError("invalid_tool_input", "timeoutMs must be between 0 and 600000.");
             const offset = input.offset ?? 0;
-            if (!Number.isSafeInteger(offset) || offset < 0) throw new PilotDeckToolRuntimeError("invalid_tool_input", "offset must be a non-negative integer.");
-            if (input.maxBytes !== undefined && (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 1)) throw new PilotDeckToolRuntimeError("invalid_tool_input", "maxBytes must be a positive integer.");
+            if (!Number.isSafeInteger(offset) || offset < 0) throw new G9AgentToolRuntimeError("invalid_tool_input", "offset must be a non-negative integer.");
+            if (input.maxBytes !== undefined && (!Number.isSafeInteger(input.maxBytes) || input.maxBytes < 1)) throw new G9AgentToolRuntimeError("invalid_tool_input", "maxBytes must be a positive integer.");
             const maxBytes = Math.max(1, Math.min(200_000, input.maxBytes ?? 200_000));
             const read = async (nextOffset: number, budget: number, waitMs = 0) => {
-              if (context.abortSignal?.aborted) throw new PilotDeckToolRuntimeError("tool_aborted", "Remote task wait cancelled.");
+              if (context.abortSignal?.aborted) throw new G9AgentToolRuntimeError("tool_aborted", "Remote task wait cancelled.");
               try { return await workspace.observeOutput(owner, input.taskId, nextOffset, budget, waitMs, waiting); }
               catch (error) { if (String(error).includes("PROCESS_GONE:")) await settle(input.taskId); throw error; }
             };
@@ -240,7 +240,7 @@ export function bindRemoteTools(registry: ToolRegistry, workspace: SshWorkspace,
               truncated ||= result.output.truncated;
             } while (result.output.hasMore && bytes < maxBytes);
             if (result.status === "exited") await settle(input.taskId);
-            if (context.abortSignal?.aborted) throw new PilotDeckToolRuntimeError("tool_aborted", "Remote task wait cancelled.");
+            if (context.abortSignal?.aborted) throw new G9AgentToolRuntimeError("tool_aborted", "Remote task wait cancelled.");
             const text = Buffer.concat(chunks).toString("utf8");
             const data: TaskOutputResult = { taskId: input.taskId, status: result.status === "exited" ? (result.exitCode === 0 ? "completed" : "failed") : "running", content: text, exitCode: result.exitCode, nextOffset, totalBytes: result.output.totalBytes, truncated };
             if (waiting) {

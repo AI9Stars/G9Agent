@@ -9,8 +9,8 @@ import type { GatewayEvent } from "../../src/gateway/protocol/types.js";
 import type { TerminalInput, TerminalOutput } from "../../src/runtime/terminal/PersistentTerminalRuntime.js";
 
 test("Gateway terminals survive turns, isolate sessions, count as active work and close on eviction/reload", { timeout: 30_000 }, async t => {
-  const home = await mkdtemp(join(tmpdir(), "pilotdeck-gateway-terminal-"));
-  const configPath = join(home, "pilotdeck.yaml");
+  const home = await mkdtemp(join(tmpdir(), "g9agent-gateway-terminal-"));
+  const configPath = join(home, "g9agent.yaml");
   const script = join(home, "interactive.cjs");
   await writeFile(script, `
     console.log('READY=' + process.pid);
@@ -36,7 +36,7 @@ telemetry: { enabled: false }
 `);
   let action: TerminalInput = { command: `"${process.execPath}" "${script}"` };
   const local = createLocalGateway({ pilotHome: home, projectRoot: home, builtinSkillsRoot: join(home, "skills"),
-    permissionMode: "bypassPermissions", env: { PATH: process.env.PATH, PILOT_HOME: home, PILOTDECK_CONFIG_PATH: configPath },
+    permissionMode: "bypassPermissions", env: { PATH: process.env.PATH, G9AGENT_HOME: home, G9AGENT_CONFIG_PATH: configPath },
     __testModelFactory(snapshot) {
       return { ...createModelRuntime(snapshot.config.model),
         async *stream(request): AsyncIterable<CanonicalModelEvent> {

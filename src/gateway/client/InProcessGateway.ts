@@ -20,7 +20,7 @@ import {
 } from "../../model/index.js";
 import type { AgentError } from "../../agent/index.js";
 import { contentToText } from "../../tool/index.js";
-import type { PilotDeckToolResult } from "../../tool/protocol/result.js";
+import type { G9AgentToolResult } from "../../tool/protocol/result.js";
 import type { SessionRouter } from "../SessionRouter.js";
 import { GatewayElicitationBus } from "../elicitation/GatewayElicitationBus.js";
 import { GatewayPermissionBus } from "../permission/GatewayPermissionBus.js";
@@ -93,7 +93,7 @@ import type {
 import { permissionEntryToRule, permissionSettingsToRuleSet, readPermissionSettings } from "../../permission/index.js";
 import type { PermissionRule } from "../../permission/index.js";
 import { SkillManagerError, type SkillManager } from "../../extension/skills/index.js";
-import { getPilotDeckInstallCommand } from "../../mcp/runtime/projectMcpSpec.js";
+import { getG9AgentInstallCommand } from "../../mcp/runtime/projectMcpSpec.js";
 import { AttachmentResolver, type AttachmentRequest } from "../../context/attachments/AttachmentResolver.js";
 import type {
   SkillAddressInput,
@@ -183,7 +183,7 @@ export type InProcessGatewayOptions = {
   prepareWeixinLogin?: () => Promise<PrepareWeixinLoginResult>;
   /**
    * Pluggable extension/MCP reload handler wired by `createLocalGateway`.
-   * Unlike `reloadConfig`, this does not depend on `pilotdeck.yaml` changing.
+   * Unlike `reloadConfig`, this does not depend on `g9agent.yaml` changing.
    */
   reloadExtensions?: (input?: import("../protocol/types.js").ReloadExtensionsInput) => Promise<import("../protocol/types.js").ReloadExtensionsResult>;
   /**
@@ -646,7 +646,7 @@ export class InProcessGateway implements Gateway {
           attachments,
           allowedReadFiles,
           input.projectKey,
-          this.options.funasrInstallCommand ?? getPilotDeckInstallCommand(),
+          this.options.funasrInstallCommand ?? getG9AgentInstallCommand(),
         );
         if (cancelled) return;
         const syntheticMessages: CanonicalMessage[] = (input.syntheticMessages ?? []).map((s) => ({
@@ -790,7 +790,7 @@ export class InProcessGateway implements Gateway {
             event: "gateway_submit_failed",
             code: "gateway_submit_failed",
             message,
-            userHint: "PilotDeck failed before the agent turn could finish. Retry this message; if it repeats, check the gateway logs.",
+            userHint: "G9Agent failed before the agent turn could finish. Retry this message; if it repeats, check the gateway logs.",
           }));
           const gatewayEvent: GatewayEvent = {
             type: "error",
@@ -798,7 +798,7 @@ export class InProcessGateway implements Gateway {
             code: "gateway_submit_failed",
             message,
             recoverable: false,
-            userHint: "PilotDeck failed before the agent turn could finish. Retry this message; if it repeats, check the gateway logs.",
+            userHint: "G9Agent failed before the agent turn could finish. Retry this message; if it repeats, check the gateway logs.",
           };
           this.recordActiveTurnEvent(input.sessionKey, gatewayEvent);
           queue.enqueue(gatewayEvent);
@@ -858,7 +858,7 @@ export class InProcessGateway implements Gateway {
       attachments,
       allowedReadFiles,
       input.projectKey,
-      this.options.funasrInstallCommand ?? getPilotDeckInstallCommand(),
+      this.options.funasrInstallCommand ?? getG9AgentInstallCommand(),
     );
     const message: CanonicalMessage = {
       role: "user",
@@ -910,7 +910,7 @@ export class InProcessGateway implements Gateway {
     if (timer) clearTimeout(timer);
     if (!completed) {
       console.warn(
-        `[pilotdeck] abortTurn timed out after ${this.abortTurnTimeoutMs}ms for session ${input.sessionKey}.`,
+        `[g9agent] abortTurn timed out after ${this.abortTurnTimeoutMs}ms for session ${input.sessionKey}.`,
       );
     }
   }
@@ -957,7 +957,7 @@ export class InProcessGateway implements Gateway {
     try {
       await this.options.recordAgentStatusMessage(input);
     } catch (error) {
-      console.warn("[pilotdeck] failed to record gateway status message:", error);
+      console.warn("[g9agent] failed to record gateway status message:", error);
     }
   }
 
@@ -1271,7 +1271,7 @@ export class InProcessGateway implements Gateway {
     } catch (error) {
       // accepted_input is already durable. A stale backup is safe to leave for
       // cleanup, but it must not block later turns in the live session.
-      console.warn("[pilotdeck] failed to remove accepted replacement backup:", error);
+      console.warn("[g9agent] failed to remove accepted replacement backup:", error);
     } finally {
       this.clearPendingTurnReplacement(sessionKey);
     }
@@ -1341,7 +1341,7 @@ export class InProcessGateway implements Gateway {
       this.clearPendingTurnReplacement(sessionKey);
     } catch (error) {
       pending.phase = "prepared";
-      console.warn("[pilotdeck] failed to roll back expired replacement transaction:", error);
+      console.warn("[g9agent] failed to roll back expired replacement transaction:", error);
       this.scheduleReplacementTimeout(sessionKey);
     }
   }
@@ -2071,7 +2071,7 @@ function mapAgentEventForTurn(event: AgentEvent, runId: string): GatewayEvent[] 
       if (totalBytes > PERSIST_THRESHOLD) {
         const dir = resolve(
           tmpdir(),
-          "pilotdeck-tool-results",
+          "g9agent-tool-results",
           safeGatewayPathPart(event.sessionId),
           safeGatewayPathPart(event.turnId),
         );
@@ -2396,7 +2396,7 @@ function limitGatewayToolResultPreview(text: string): string {
   return `${text.slice(0, headLength)}${marker}${text.slice(-tailLength)}`;
 }
 
-function toolResultAttachments(result: PilotDeckToolResult): GatewayEvent[] {
+function toolResultAttachments(result: G9AgentToolResult): GatewayEvent[] {
   return result.content.flatMap((item): GatewayEvent[] => {
     if (item.type === "image" && result.toolName !== "read_file") {
       return [{

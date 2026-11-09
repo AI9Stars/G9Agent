@@ -153,7 +153,7 @@ pub fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
                 .filter(|p| !p.as_os_str().is_empty())
                 .unwrap_or(Path::new("."));
             let parent_dir = dir.open_dir(parent).map_err(err)?;
-            let temp = format!(".pilotdeck-write-{}", crate::server::random_id());
+            let temp = format!(".g9agent-write-{}", crate::server::random_id());
             let mut options = cap_std::fs::OpenOptions::new();
             options.write(true).create_new(true);
             let mut output = parent_dir.open_with(&temp, &options).map_err(err)?;
@@ -216,7 +216,7 @@ pub fn dispatch(method: &str, p: &Value) -> Result<Value, String> {
             if path == Path::new(".")
                 || path
                     .components()
-                    .any(|part| part.as_os_str() == ".git" || part.as_os_str() == ".pilotdeck")
+                    .any(|part| part.as_os_str() == ".git" || part.as_os_str() == ".g9agent")
             {
                 return Err("protected directory".into());
             }
@@ -304,7 +304,7 @@ fn walk(
         if [
             ".tmp",
             ".git",
-            ".pilotdeck",
+            ".g9agent",
             "node_modules",
             ".venv",
             "dist",

@@ -59,7 +59,7 @@ test('runtime Markdown and native updater changes retain packaging gates', () =>
 });
 
 test('CLI uses the PR merge-base and retains the removed side of a rename', () => {
-  const directory = mkdtempSync(path.join(os.tmpdir(), 'pilotdeck-ci-scope-'));
+  const directory = mkdtempSync(path.join(os.tmpdir(), 'g9agent-ci-scope-'));
   const git = (...args) => execFileSync('git', ['-c', 'commit.gpgsign=false', '-c', `core.hooksPath=${path.join(directory, 'hooks')}`, ...args], { cwd: directory, encoding: 'utf8' }).trim();
   try {
     git('init', '--initial-branch=main');
@@ -88,7 +88,8 @@ test('native dependencies, packaging, runtime bootstrap and release workflows re
     'pnpm-lock.yaml', 'package.json', 'ui/package.json', 'tsconfig.json', 'ui/vite.config.ts',
     'scripts/prepare-computer-use.mjs', 'ui/server/services/runtimeCoordination.js', 'ui/server/webRuntimeSupervisor.js',
     'scripts/computer-use/cua-driver.json', 'scripts/lib/mac-computer-use.mjs', 'resources/cua-driver/manifest.json', 'skills/pptx/runtime/package.json',
-    '.github/workflows/desktop-linux.yml', '.github/workflows/release.yml']) {
+    '.github/workflows/desktop-windows.yml', '.github/workflows/release.yml',
+    'packages/remote-worker/Cargo.lock', 'scripts/build-remote-worker.mjs']) {
     assert.equal(needsNativePackaging([file]), true, file);
   }
 });

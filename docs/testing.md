@@ -14,12 +14,16 @@ Run from the repository root unless noted.
 | Checkpoint execution and restore | `pnpm test:checkpoints` (build Core first) |
 | Changed/related imports | `pnpm --dir ui test:changed` or `pnpm --dir ui test:related src/path/to/file.ts` |
 | Model protocol/streaming | `node --import tsx --test "tests/model/**/*.spec.ts"` |
+| Persistent terminal / permissions / session ownership | `node --import tsx --test tests/runtime/persistent-terminal.spec.ts tests/tool/builtin/terminal.spec.ts tests/gateway/persistent-terminal.spec.ts` |
+| Built native terminal and checkpoint suite | `pnpm run test:terminal` (build Core first) |
 | Desktop helpers | `pnpm --filter g9agent-desktop test` |
 | Complete built backend suite | `pnpm test` |
 | UI type check / build | `pnpm --dir ui typecheck` / `pnpm --dir ui build` |
 | Desktop TypeScript | `pnpm --filter g9agent-desktop compile` |
 
 Changed/related selection follows import edges, not every dynamically read template, workflow, icon or plugin. Broaden checks for shared protocols, native resources, dependency locks and build inputs. Real browser acceptance belongs under ui/e2e/ and is separate from Vitest discovery.
+
+Terminal tests require Node 22 with the installed `node-pty` native module. For an explicitly authorized SSH host, run `G9AGENT_TEST_SSH_HOST=user@example.com node --import tsx --test tests/runtime/terminal-ssh.spec.ts`. This opt-in test uses the caller's SSH authentication, verifies remote shell PID/environment/directory persistence and delayed output, then exits and rejects further input. It changes only that shell's environment, working directory and terminal echo setting, creates no remote files, and skips without the environment variable. Keep host-specific output in ignored artifacts. Windows/Linux native PTY behavior must also be checked on their corresponding runners.
 
 Run chat browser regressions with `pnpm --dir ui exec playwright test -c e2e/streaming-scroll.config.mjs`. With desktop Electron installed, set `G9AGENT_SCROLL_ELECTRON=1` and select `streaming-scroll.spec.mjs chat-media-scroll.spec.mjs chat-navigation.spec.mjs` to repeat scroll gestures, keyboard navigation, live generation/disclosure interactions and media reflow in isolated native renderer profiles. These fixtures start no application services or model providers.
 
@@ -32,8 +36,9 @@ MCP and product-identity regressions, Web typechecking/builds, desktop helper
 checks, branding/localization checks and updater regressions. Native Windows
 x64 and ARM64 jobs package and validate their own installers without publishing.
 The manual Windows Release workflow is the only publisher; a separate retry
-workflow may repeat the first failed build once. OBS, Docker and non-Windows
-Actions are disabled. Shared cross-platform tests and sources remain available
+workflow may repeat the first failed build once. Linux runners build and verify
+the two remote workspace binaries bundled with both Windows installers.
+Shared cross-platform tests and sources remain available
 for local validation, with explicit platform prerequisites.
 
 Upstream synchronization must also verify new runtime/tool contracts, scoped
@@ -81,4 +86,28 @@ First build the relevant Core/Desktop/Web outputs when a command consumes compil
 
 Appearance, native file selection and window chrome acceptance use ui/e2e/appearance.smoke.mjs, file-picker.smoke.mjs and desktop-chrome.smoke.mjs. With Vite on port 5187, run `node ui/e2e/theme-components.smoke.mjs` for all six light/dark palettes on the real chat menus and skills screen, including warning semantics, selected states, placeholders and text contrast. `node ui/e2e/dialog-appearance.smoke.mjs` checks confirmation actions and image overlays. Prepare their Vite/Desktop prerequisites and isolated profiles. Preview pages do not replace the real startup-flow regression. Native package installation, update, signing and OS permission acceptance remain platform-specific.
 
+Desktop sidebar drag acceptance waits for `#root[data-g9agent-startup]` to clear
+before input. Width probes exceed the 3px drag activation threshold while
+retaining exact boundary-width and title-bar alignment assertions.
+
+The browser suite includes `client-layout.spec.mjs`. It checks horizontal
+overflow in the workspace, settings and onboarding content and scroll
+containers across Windows/Linux desktop bridges, Web, PWA and mobile. The PWA
+case starts a Chromium app window and verifies standalone safe-area padding
+with nonzero test insets. Search provider option IDs must match the shared
+catalog and all labels must resolve. Context popovers retain category/cache
+checks and must fit the viewport as their content grows.
+
+Run `node --import tsx --test ui/e2e/history-fork.test.mjs` to exercise history,
+fork creation and the forked transcript through a real Web server and Gateway.
+Web CI runs this test with synthetic transcripts, temporary storage and
+loopback ports. Route-level failure cases remain in
+`ui/server/routes/messages.test.js`.
+
+Native file-picker acceptance waits for DevTools readiness and uses the pinned
+Chromium browser for its ordinary file-input fallback. Set
+`G9AGENT_TEST_BROWSER_CHANNEL` to opt into an installed browser such as Edge.
+
 Record commands, outcomes and limits in the PR/CI artifacts. Put temporary screenshots, logs, request dumps and benchmark data in ignored artifacts/<topic>/ or outputs/<topic>/, never in a new tracked delivery report. The [session timeline](architecture/session-timeline.md) and [reasoning reference](reasoning-settings.md) are durable contracts, not test-run logs.
+
+Linux remote workspace tests and opt-in SSH validation are documented in [Remote workspaces](remote-workspaces.md#validation). `pnpm test:remote-worker` requires a native Worker build and never contacts a server by default.

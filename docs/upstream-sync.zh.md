@@ -41,7 +41,7 @@ pnpm run test:mcp
 pnpm run test:checkpoints
 pnpm --filter g9agent-desktop compile
 pnpm --filter g9agent-desktop test
-node --test packages/config/tests/*.test.cjs scripts/lib/*.test.mjs scripts/rebrand-tracked-files.test.mjs
+node --test packages/config/tests/*.test.cjs tests/scripts/*.test.mjs tests/app-icons.spec.mjs scripts/rebrand-tracked-files.test.mjs
 pnpm --dir ui typecheck
 pnpm --dir ui test
 pnpm --dir ui build

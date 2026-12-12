@@ -68,13 +68,20 @@ External programs such as LibreOffice and Poppler remain separate dependencies.
 Run `pnpm run test:python` after preparing a native payload. Override
 `G9AGENT_PYTHON_TEST_ROOT` to test an installed/copied payload; native checks are
 skipped only when no bundle is available in an ordinary source checkout. Desktop CI
-sets that path to the actual packaged payload on all six targets and additionally
-checks DEB and RPM installations. Tests cover offline documents/data/plots, writable
+sets that path to the actual packaged payload on both Windows architectures.
+Tests cover offline documents/data/plots, writable
 package isolation, real shell and MCP execution, model context, and preference changes
 during a live Gateway turn. UI checks live beside the Advanced settings component.
 
-Pull requests run Desktop regression, static checks and real x64/ARM64 packaging on Windows only.
-No macOS/Linux PR checks, non-Windows packaging or OBS publication is enabled.
+## Pull request checks
+
+Pull requests run static checks, the Gateway regression suite and two Web test
+shards on Windows. Packaging runs after these checks pass. The shared workflow
+builds the renderer once per commit and desktop version. It also builds and
+tests the Linux x64 and ARM64 SSH workspace workers on native Ubuntu runners.
+Both Windows installers include both workers and their licenses. Each native
+build checks the renderer manifest and worker checksums before packaging.
+Only Windows installers and their update metadata are published.
 
 The Web test job uses separate client/jsdom and server/Node Vitest projects.
 They collect `ui/src` and `ui/server`; Playwright E2E tests use their own runner.
@@ -133,7 +140,8 @@ while older installed clients need an upgrade path.
 
 NSIS differential packaging is enabled. Both native build artifacts must include their installer blockmaps. The release manifest records `differentialUpdates` and includes the blockmaps in its checksums; publication rejects missing, malformed or mismatched maps. `G9AGENT_DIFFERENTIAL_UPDATES=0` disables differential downloads while preserving complete published metadata and the full-download fallback.
 
-If the first attempt fails only during Windows builds,
+If the first attempt fails only during Windows packaging, including the shared
+renderer or worker builds,
 `.github/workflows/release-retry.yml` requests one automatic retry of failed
 jobs. Successful builds, the source SHA, date and revision are retained. Each
 architecture can replace its own Actions artifact during a retry. Preparation
@@ -200,7 +208,8 @@ PR and Release builds share `desktop-windows.yml`: real Electron NSIS transport
 checks cover slow payloads, pause/resume, cancellation/cache cleanup, redirects,
 checksum failures and a chunked transfer crossing the 30-second watchdog.
 Installer fixtures exercise install/upgrade/uninstall. Packaged verification
-loads the actual bundled Node/native modules and updater inside `app.asar`.
+loads the bundled Node runtime and native modules, checks the updater and
+exercises the Pico companion from `app.asar` in an isolated Electron profile.
 An end-user upgrade/relaunch should additionally be checked on both Windows
 architectures when changing the install lifecycle.
 
@@ -212,6 +221,17 @@ metadata; only the final publication job receives `contents: write` to create
 the GitHub Release. No personal access token is required.
 
 ## Manual builds
+
+Prepare both Linux workspace workers in `resources/remote-worker` from the same
+commit as the desktop shell. The worker builds require Docker with support for
+both Linux architectures. For a separate build host, copy the entire verified
+directory to the Windows checkout, including the manifest and licenses.
+
+```bash
+node scripts/build-remote-worker.mjs x64
+node scripts/build-remote-worker.mjs arm64
+node scripts/build-remote-worker.mjs --verify
+```
 
 ```bash
 pnpm install --frozen-lockfile

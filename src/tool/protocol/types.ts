@@ -243,6 +243,8 @@ export type G9AgentPlanTodoStateHandle = {
 
 export type G9AgentToolRuntimeContext = {
   sessionId: string;
+  /** Stable project identity, distinct from an overridden working directory. */
+  projectKey?: string;
   turnId: string;
   cwd: string;
   abortSignal?: AbortSignal;
@@ -392,6 +394,8 @@ export type G9AgentToolRuntimeContext = {
 };
 
 export type G9AgentToolDefinition<Input = unknown, Output = unknown> = {
+  /** Explicit placement; workspace resources follow the registered project. */
+  executionLocation?: "workspace" | "local" | "service";
   name: string;
   aliases?: string[];
   title?: string;

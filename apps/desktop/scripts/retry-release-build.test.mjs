@@ -113,3 +113,14 @@ test('API errors remain failures instead of reporting a successful retry', async
   f.github.request = async () => { throw new Error('GitHub API unavailable'); };
   await assert.rejects(f.execute, /GitHub API unavailable/);
 });
+
+test('a shared build prerequisite can retry before either installer starts', async () => {
+  for (const name of ['Remote worker x64', 'Remote worker arm64', 'Verify remote workers', 'renderer']) {
+    const f = fixture({ results: [
+      job('detect', 'success'), job('Windows / ' + name, 'failure'),
+      job('Windows / x64', 'skipped'), job('Windows / arm64', 'skipped'), job('release', 'skipped'),
+    ] });
+    assert.equal((await f.execute()).retried, true, name);
+    assert.equal(f.calls.filter(c => c.route.startsWith('POST ')).length, 1);
+  }
+});

@@ -1,5 +1,6 @@
 import express from 'express';
 import { spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -13,6 +14,7 @@ import { webSearchConfigForProvider } from '../../src/components/settings/view/a
 
 const nativeFetch = globalThis.fetch;
 const tempDirs = [];
+const configServers = [];
 
 it('returns Python capability from the executing Gateway and handles disconnected hosts', async () => {
   const status = { enabled: true, state: 'ready', version: '3.12.16', executable: '/execution-host/python', packages: { numpy: '2' } };
@@ -42,11 +44,16 @@ it('normalizes the Python preference to true and rejects non-boolean values', ()
   }
 });
 
-afterEach(() => {
+afterEach(async () => {
+  // Drain requests before resetting the route mocks or deleting their config.
+  await Promise.all(configServers.splice(0).map(server => new Promise((resolve, reject) => {
+    server.close(error => error ? reject(error) : resolve());
+  })));
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   vi.doUnmock('child_process');
+  vi.doUnmock('../services/modelConnectionProbe.js');
   vi.resetModules();
   delete process.env.G9AGENT_HOME;
   delete process.env.G9AGENT_CONFIG_PATH;
@@ -1390,7 +1397,7 @@ describe('config model reference and rename routes', () => {
     const { requestStatus } = await createConfigApp({ config: baseConfig });
     const response = await requestStatus('/api/config/model-references?providerId=old-provider&modelId=old-model');
     expect(response.status).toBe(200);
-    expect(response.body.references).toHaveLength(9);
+    expect(response.body.references).toHaveLength(8);
     expect(JSON.stringify(response.body)).not.toContain('key');
   });
 
@@ -1399,7 +1406,7 @@ describe('config model reference and rename routes', () => {
     const response = await requestStatus('/api/config/model-references?providerId=old-provider');
     expect(response.status).toBe(200);
     expect(response.body.modelId).toBeUndefined();
-    expect(response.body.references).toHaveLength(9);
+    expect(response.body.references).toHaveLength(8);
   });
 
   it.each(['HX API', 'my.provider', '自定义模型', `provider-${'a'.repeat(64)}`])('looks up references for legacy provider ID %s', async (providerId) => {
@@ -1412,7 +1419,7 @@ describe('config model reference and rename routes', () => {
       if (modelId) params.set('modelId', modelId);
       const response = await requestStatus(`/api/config/model-references?${params}`);
       expect(response.status).toBe(200);
-      expect(response.body.references).toHaveLength(9);
+      expect(response.body.references).toHaveLength(8);
       expect(response.body.references.every(ref => ref.value === `${providerId}/old-model`)).toBe(true);
       expect(JSON.stringify(response.body)).not.toContain('apiKey');
     }
@@ -1620,7 +1627,7 @@ describe('config model removal route', () => {
     expect(saved.model.providers.deepseek.apiKey).toBe('secret-key');
     expect(saved.agent.model).toBe('deepseek/deepseek-chat');
     expect(saved.router.scenarios.default).toBe('deepseek/deepseek-chat');
-    expect(saved.router.fallback.default).toEqual(['deepseek/deepseek-reasoner']);
+    expect(saved.router.fallback).toEqual(initial.router.fallback);
     expect(saved.router.stats.modelPricing).toEqual({});
   });
 
@@ -1637,7 +1644,7 @@ describe('config model removal route', () => {
     expect(saved.agent.model).toBe('HX API/qwen-max');
   });
 
-  it.each([false, true])('preserves the main-model fallback in preview and persisted removal (whole provider: %s)', async (wholeProvider) => {
+  it.each([false, true])('ignores legacy fallback references in preview and retains the YAML (whole provider: %s)', async (wholeProvider) => {
     const config = structuredClone(initial);
     config.model.providers.retired = provider(['old', 'spare']);
     config.router.fallback.default = ['retired/old', 'HX API/qwen3.6-27b'];
@@ -1650,12 +1657,11 @@ describe('config model removal route', () => {
     const preview = await post(request, { ...target, dryRun: true });
     expect(preview.status).toBe(200);
     expect(preview.body.blocked).toBeNull();
-    expect(preview.body.changes.filter(change => change.path.startsWith('router.fallback.')).map(change => change.value))
-      .toEqual(['retired/old']);
+    expect(preview.body.changes).toEqual([]);
     const response = await post(request, { ...target, baseRevision: preview.body.revision });
     expect(response.status).toBe(200);
     const saved = parseYaml(readFileSync(configPath, 'utf8'));
-    expect(saved.router.fallback.default).toEqual(['HX API/qwen3.6-27b']);
+    expect(saved.router.fallback).toEqual(config.router.fallback);
     expect(saved.router.tokenSaver).toEqual(config.router.tokenSaver);
     expect(saved.agent.model).toBe(config.agent.model);
     if (wholeProvider) expect(saved.model.providers.retired).toBeUndefined();
@@ -2776,32 +2782,13 @@ async function createConfigApp({ config = {}, probe, pythonStatus, gitStatus } =
     getG9AgentGateway: vi.fn(async () => ({ reloadConfig: vi.fn(async () => undefined), getPythonRuntimeStatus: pythonStatus, getGitRuntimeStatus: gitStatus })),
   }));
 
-  const { default: configRoutes } = await import('./config.js');
-  const app = express();
-  app.use(express.json());
-  app.use((req, _res, next) => { req.user = { id: req.headers['x-user'] || 'one' }; next(); });
-  app.use('/api/config', configRoutes);
-
+  const requestStatus = await startConfigServer();
   return {
-    request: (path, init) => requestBodyJson(app, path, init),
-    requestStatus: (path, init) => requestStatusJson(app, path, init),
+    request: async (path, init) => (await requestStatus(path, init)).body,
+    requestStatus,
     writeG9AgentConfig,
     writeRawG9AgentYaml,
   };
-}
-
-async function requestBodyJson(app, path, init = {}) {
-  const server = app.listen(0);
-  try {
-    const { port } = server.address();
-    const response = await nativeFetch(`http://127.0.0.1:${port}${path}`, {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
-    });
-    return response.json();
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
 }
 
 async function createDiskConfigApp(initialRaw, overrides = {}) {
@@ -2826,30 +2813,28 @@ async function createDiskConfigApp(initialRaw, overrides = {}) {
   }));
 
   if (overrides.probe) vi.doMock('../services/modelConnectionProbe.js', () => ({ probeModelConnection: overrides.probe }));
+  return { configPath, request: await startConfigServer('disk-test-user') };
+}
+
+async function startConfigServer(fixedUser) {
   const { default: configRoutes } = await import('./config.js');
   const app = express();
   app.use(express.json());
-  app.use((req, _res, next) => { req.user = { id: 'disk-test-user' }; next(); });
+  app.use((req, _res, next) => { req.user = { id: fixedUser || req.headers['x-user'] || 'one' }; next(); });
   app.use('/api/config', configRoutes);
 
-  return {
-    configPath,
-    request: (path, init) => requestStatusJson(app, path, init),
-  };
-}
-
-async function requestStatusJson(app, path, init = {}) {
-  const server = app.listen(0);
-  try {
-    const { port } = server.address();
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  configServers.push(server);
+  const { port } = server.address();
+  return async (path, init = {}) => {
     const response = await nativeFetch(`http://127.0.0.1:${port}${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', ...(init.headers || {}) },
+      // A later fixture can be assigned the same port after teardown.
+      headers: { 'Content-Type': 'application/json', ...init.headers, Connection: 'close' },
     });
     return { status: response.status, body: await response.json() };
-  } finally {
-    await new Promise((resolve) => server.close(resolve));
-  }
+  };
 }
 
 function jsonResponse(payload, overrides = {}) {

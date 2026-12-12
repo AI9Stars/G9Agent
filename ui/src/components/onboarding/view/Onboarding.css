@@ -163,11 +163,8 @@
 .onboarding-shell .setup-icon {
   width: 44px;
   height: 44px;
-  border-radius: 13px;
   display: grid;
   place-items: center;
-  overflow: hidden;
-  background: transparent;
 }
 
 .onboarding-shell .setup-icon img {
@@ -1931,3 +1928,5 @@
   background: rgba(127, 29, 29, 0.28);
   color: #fca5a5;
 }
+
+/* SSH registration uses the same modal controls as local project creation. */

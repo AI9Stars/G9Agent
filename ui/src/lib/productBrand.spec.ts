@@ -2,7 +2,7 @@
 import { afterEach, expect, it } from 'vitest';
 import { syncProductBrand } from './productBrand';
 import { clearWebNotificationBadge } from './systemNotifications';
-import { buildSystemNotification } from '../../shared/notifications.js';
+import { buildSystemNotification, buildTaskReminderNotification } from '../../shared/notifications.js';
 
 afterEach(() => { document.head.querySelectorAll('[data-brand-fixture]').forEach(node => node.remove()); document.documentElement.lang = 'en'; });
 
@@ -11,6 +11,14 @@ it.each([['en', 'G9Agent'], ['zh-CN', '九格智能体']])('localizes unnamed co
     id: 'notice', sessionId: 'session', scope: 'workspace', kind: 'completed',
     createdAt: '2026-01-01T00:00:00.000Z',
   }, {}, language).title).toBe(name);
+});
+
+it.each([['en', 'G9Agent'], ['zh-CN', '九格智能体']])('localizes scheduled reminders with an empty title in %s', (language, name) => {
+  const time = '2026-01-01T00:00:00.000Z';
+  expect(buildTaskReminderNotification({
+    id: 'notice', taskId: 'task', projectKey: 'project', sessionKey: 'cron:task',
+    title: '', body: '', kind: 'due', occurrenceAt: time, createdAt: time,
+  }, {}, language, 'workspace').title).toBe(name);
 });
 
 it('updates the title and install metadata, including after clearing notification badges', async () => {

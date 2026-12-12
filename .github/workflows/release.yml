@@ -100,6 +100,7 @@ jobs:
 
       - name: Create release manifest and checksums
         env:
+          G9AGENT_DIFFERENTIAL_UPDATES: ${{ vars.G9AGENT_DIFFERENTIAL_UPDATES }}
           G9AGENT_RELEASE_VERSION: ${{ steps.metadata.outputs.version }}
           G9AGENT_RELEASE_TAG: ${{ steps.metadata.outputs.release_tag }}
           G9AGENT_RELEASE_DATE: ${{ steps.metadata.outputs.release_date }}

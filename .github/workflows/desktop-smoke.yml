@@ -15,6 +15,7 @@ on:
       - pnpm-lock.yaml
       - pnpm-workspace.yaml
       - tsconfig.json
+      - .npmrc
       - .github/workflows/desktop-*.yml
       - .github/workflows/release.yml
       - .github/workflows/release-retry.yml
@@ -32,7 +33,15 @@ env:
 
 jobs:
   checkpoint-regression:
-    name: Windows checkpoints
+    name: ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - shard: 1
+            label: Windows checkpoints
+          - shard: 2
+            label: Windows Web regression (2/2)
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
@@ -52,37 +61,34 @@ jobs:
       - name: Build Gateway and regression tests
         run: pnpm run build
       - name: Test MCP transport, observations and managed computer use
+        if: matrix.shard == 1
         run: pnpm run test:mcp
       - name: Test platform identity and built-in subagent prompts
+        if: matrix.shard == 1
         run: node --test dist/tests/context/product-identity.spec.js
-      - name: Test computer use permission state and platform isolation
-        run: >-
-          pnpm --dir ui exec vitest run
-          server/services/computerUse.test.js
-          src/components/settings/view/computerUse/index.test.tsx
-          server/routes/computer-use.test.js
       - name: Test native computer use process and endpoint lifecycle
+        if: matrix.shard == 1
         run: node --test apps/desktop/scripts/computer-use.test.mjs
       - name: Test checkpoints, restore, Git operations and internal ignore rules
+        if: matrix.shard == 1
         run: pnpm run test:checkpoints
-      - name: Test General workspace upgrades and continued conversations
+
+      - name: Test persistent terminal processes, permissions and session ownership
+        if: matrix.shard == 1
+        run: pnpm run test:terminal
+      - name: Test SSH tools, recovery, connection profiles and port forwarding
+        if: matrix.shard == 1
+        run: pnpm run test:remote
+
+      - name: Test Windows Web UI and server regression (${{ matrix.shard }}/2)
+        # The five updater suites require Desktop dependencies and run in Checks.
         run: >-
-          pnpm --dir ui exec vitest run
-          server/utils/generalWorkspace.test.js
-          server/utils/generalWorkspaceMigration.test.js
-          server/projects.test.js
-          server/g9agent-bridge.sending.test.js
-      - name: Test review UI and Windows path matching
-        run: >-
-          pnpm --dir ui exec vitest run
-          src/components/chat-review/ChatReview.spec.tsx
-          src/components/chat-review/ChangesReviewTab.spec.tsx
-          src/components/chat-review/GitReviewTab.spec.tsx
-          src/components/chat-review/TurnFileResults.spec.tsx
-          src/utils/workspaceFileMention.spec.ts
-          server/routes/checkpoints.test.js
-          server/utils/pilotPaths.test.js
-          server/utils/pathSafety.test.js
+          pnpm --dir ui exec vitest run --shard=${{ matrix.shard }}/2
+          --exclude 'server/services/desktopUpdateNetwork.test.ts'
+          --exclude 'server/services/desktopUpdateAvailability.test.ts'
+          --exclude 'server/services/desktopUpdates.spec.ts'
+          --exclude 'server/services/desktopAutoUpdate.test.ts'
+          --exclude 'server/services/jsonReleaseProvider.test.ts'
 
   static-checks:
     name: Windows checks
@@ -106,10 +112,14 @@ jobs:
       - name: Compile desktop shell
         run: pnpm --filter g9agent-desktop run compile
 
-      - name: Typecheck and build Web UI
-        run: |
-          pnpm --dir ui run typecheck
-          pnpm --dir ui run build
+      - name: Typecheck Web UI
+        run: pnpm --dir ui run typecheck
+
+      - name: Build Web UI
+        run: pnpm --dir ui run build
+
+      - name: Verify renderer entry points and lazy loading
+        run: node scripts/check-ui-build-graph.mjs
 
       - name: Verify branding and Windows-only workflows
         run: node scripts/check-branding.mjs
@@ -120,8 +130,8 @@ jobs:
       - name: Test desktop packaging helpers
         run: pnpm --filter g9agent-desktop run test
 
-      - name: Test shared runtime diagnostics and inline script data
-        run: node --test packages/config/tests/*.test.cjs scripts/lib/*.test.mjs
+      - name: Test configuration, native helpers, icons and renderer entry points
+        run: node --test packages/config/tests/*.test.cjs tests/scripts/*.test.mjs tests/app-icons.spec.mjs
 
       - name: Test startup, branding and document preview namespaces
         run: >-
@@ -139,6 +149,19 @@ jobs:
           src/components/chat/utils/chatFormatting.spec.ts
           src/lib/systemNotifications.test.ts
           server/services/desktopReleaseService.test.js
+
+      - name: Verify localized startup and sidebar artwork in Windows Chrome
+        run: node ui/e2e/startup-continuity.smoke.mjs
+
+      - name: Save startup screenshots from the synthetic workspaces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: g9agent-windows-startup
+          path: artifacts/startup-continuity/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
 
       - name: Test Mermaid diagrams in the real chat renderer
         env:

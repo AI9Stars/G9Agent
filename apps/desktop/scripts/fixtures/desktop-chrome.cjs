@@ -8,6 +8,7 @@ const { buildApplicationMenu } = require('../../dist/applicationMenu');
 const { WindowsCaptionMenu } = require('../../dist/windowsCaptionMenu');
 const { normalizeMenuState, emptyMenuState, commandEnabled } = require('../../dist/desktopCommands');
 const { desktopAboutInfo, presentDesktopAbout } = require('../../dist/desktopAbout');
+const { createDesktopCompanion } = require('../../dist/desktopCompanion');
 const profile = process.env.G9AGENT_CHROME_PROFILE || fs.mkdtempSync(path.join(os.tmpdir(), 'g9agent-chrome-'));
 app.setPath('userData', profile);
 app.setName('G9Agent Chrome Test');
@@ -60,6 +61,7 @@ ipcMain.handle('g9agent:menu-state', (_e, value) => {
   refresh();
 });
 ipcMain.handle('g9agent:get-runtime-info', () => null);
+ipcMain.handle('g9agent:notification-scope', () => null);
 ipcMain.handle('g9agent:notification-status', () => ({ supported: false, permission: 'unknown',
   preferences: { enabled: false, sound: false, badge: false, preview: false } }));
 // Record native folder requests without launching the user's file manager.
@@ -83,6 +85,7 @@ ipcMain.handle('g9agent:show-menu', (_e, request) => {
 ipcMain.handle('g9agent:chrome-close-menu', () => captionMenu?.close());
 nativeTheme.on('updated', publish);
 global.chromeTest = { loaded: () => loaded, state: () => state, checks: () => checks, menuRequests: () => menuRequests,
+  hideMain: () => window.hide(), mainVisible: () => window.isVisible(),
   refreshMenu: refresh, openedDirectories: () => openedDirectories,
   about: () => ({ dialogs: aboutDialogs, copiedVersion, openedWebsite }) };
 app.whenReady().then(async () => {
@@ -98,6 +101,15 @@ app.whenReady().then(async () => {
   window.webContents.on('before-input-event', (_event, input) => {
     window.webContents.setIgnoreMenuShortcuts(isRendererEditingShortcut(process.platform, input));
   });
+  const companion = createDesktopCompanion({
+    main: () => window, appearance: () => appearance, refreshTray() {},
+    authorize(event) { if (event.sender !== window.webContents) throw new Error('Unexpected sender'); },
+    async navigate(sessionId, scope) {
+      window.show();
+      window.webContents.send('g9agent:notification-navigate', { sessionId, scope });
+    },
+  });
+  window.on('closed', () => companion.dispose());
   refresh();
   await window.loadURL('about:blank');
   loaded = true;

@@ -3,7 +3,6 @@ import type { TFunction } from 'i18next';
 import { useCallback, useState } from 'react';
 import type { FormEvent } from 'react';
 import { useAuth } from '../context/AuthContext';
-import BrandWordmark from '../../ui/BrandWordmark';
 import AuthErrorAlert from './AuthErrorAlert';
 import AuthInputField from './AuthInputField';
 import AuthScreenLayout from './AuthScreenLayout';
@@ -89,7 +88,6 @@ export default function SetupForm() {
       title={t('common:uiText.welcome')}
       description={t('common:uiText.setupDescription')}
       footerText={t('common:uiText.singleUser')}
-      logo={<BrandWordmark />}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <AuthInputField

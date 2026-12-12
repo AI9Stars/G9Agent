@@ -272,7 +272,7 @@ export class WeixinChannel implements ChannelAdapter {
     console.log("\n╔══════════════════════════════════════════════╗");
     console.log("║  微信 iLink 登录 — 请用微信扫描二维码        ║");
     console.log("╚══════════════════════════════════════════════╝\n");
-    console.log("[weixin] 等待扫码登录；G9Agent Web UI 已可继续使用。\n");
+    console.log("[weixin] 等待扫码登录；九格智能体网页版已可继续使用。\n");
 
     this.loginPromise = this.runQrLogin(generation).finally(() => {
       if (this.startGeneration === generation) {

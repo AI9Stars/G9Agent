@@ -1,14 +1,13 @@
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
+import BrandWordmark from '../../ui/BrandWordmark';
 import { IS_PLATFORM } from '../../../constants/config';
-import { productName } from '../../../../../apps/desktop/src/brand';
 
 type AuthScreenLayoutProps = {
   title: string;
   description: string;
   children: ReactNode;
   footerText: string;
-  logo?: ReactNode;
 };
 
 export default function AuthScreenLayout({
@@ -16,18 +15,15 @@ export default function AuthScreenLayout({
   description,
   children,
   footerText,
-  logo,
 }: AuthScreenLayoutProps) {
-  const { t, i18n } = useTranslation('common');
+  const { t } = useTranslation('common');
   return (
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-md">
         <div className="space-y-6 rounded-lg border border-border bg-card p-8 shadow-lg">
           <div className="text-center">
             <div className="mb-4 flex justify-center">
-              {logo ?? (
-                <img src="/logo-256.png" alt={productName(i18n.resolvedLanguage || i18n.language)} className="h-16 w-16 object-contain" />
-              )}
+              <BrandWordmark className="auth-wordmark" />
             </div>
             <h1 className="text-2xl font-bold text-foreground">{title}</h1>
             <p className="mt-2 text-muted-foreground">{description}</p>

@@ -1,9 +1,10 @@
 /**
- * Rebuild icon.icns / icon.ico / icon.png / installer-icon.ico from icon-source.png.
+ * Rebuild desktop and installer icons from the preserved G9Agent artwork.
  *
  * icon.ico        – full multi-res ICO (256..16) for app exe (rcedit)
  * installer-icon.ico – compact ICO (48/32/16 BMP only) for NSIS installer
- * icon.png        – 1024x1024 PNG for Linux / general use
+ * icon-mac.png    – Dock and dialog artwork matching the macOS ICNS
+ * icon.png        – 1024x1024 PNG for Windows tiles and general use
  * linux/          – standard PNG sizes installed into the Linux hicolor theme
  *
  * All ICO entries use BMP encoding (no PNG compression) for maximum
@@ -96,7 +97,7 @@ function rgbaToBmpIcoEntry(rgba, size) {
 
 /**
  * Pack image entries into a Windows ICO file.
- * 256x256 uses PNG compression; smaller sizes use BMP encoding.
+ * All sizes use BMP encoding for NSIS compatibility.
  */
 function buildIco(entries) {
   const headerSize = 6;
@@ -163,6 +164,8 @@ async function main() {
 
   // Keep the complete canonical canvas at high DPI; never add a white plate.
   const png = await sharp(SOURCE).resize(1024, 1024).png().toBuffer();
+  await sharp(SOURCE).resize(24, 24).png().toFile(join(ICONS_DIR, "tray-linux.png"));
+  await sharp(SOURCE).resize(32, 32).png().toFile(join(ICONS_DIR, "tray-linux-badge-base.png"));
   const pngPath = join(ICONS_DIR, "icon.png");
   writeFileSync(pngPath, png);
   console.log(`Wrote ${pngPath} (${png.length} bytes)`);
@@ -177,6 +180,7 @@ async function main() {
 
   const icnsPath = join(ICONS_DIR, 'icon.icns');
   await writeIcns(SOURCE, icnsPath);
+  writeFileSync(join(ICONS_DIR, 'icon-mac.png'), png);
   console.log(`Wrote ${icnsPath}`);
 
   console.log("Done!");

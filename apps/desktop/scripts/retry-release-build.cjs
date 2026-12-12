@@ -1,4 +1,4 @@
-const isBuild = job => /^Windows \/ (?:x64|arm64)$/.test(job.name);
+const isBuild = job => /^Windows \/ (?:(?:Remote worker )?(?:x64|arm64)|Verify remote workers|renderer)$/.test(job.name);
 const isFailure = job => ['failure', 'timed_out'].includes(job.conclusion);
 
 function eligibleRun(run, repository) {

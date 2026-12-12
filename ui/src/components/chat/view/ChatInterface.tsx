@@ -1,7 +1,6 @@
 import ErrorBoundary from '../../main-content/view/ErrorBoundary';
-import { useContext } from 'react';
+import React, { useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { SessionViewReadyContext } from '../../app-shell/useSessionIndicators';
-import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { MessageSquare } from 'lucide-react';
 import { useTasksSettings } from '../../../contexts/TasksSettingsContext';
@@ -41,7 +40,7 @@ import {
 import { useSessionWatch } from '../../../hooks/useSessionWatch';
 import { useWebSocket } from '../../../contexts/WebSocketContext';
 import MessagesPane from './MessagesPane';
-import { REVIEW_RESTORED_EVENT, useChatReview } from '../../chat-review/ChatReviewContext';
+import { REVIEW_RESTORED_EVENT, type ReviewRestoredDetail, useChatReview } from '../../chat-review/ChatReviewContext';
 import Composer from './Composer';
 import QueuedMessagesTray from './QueuedMessagesTray';
 import { buildReconnectStatusMessage, refreshSessionAfterReconnect, shouldRefreshSessionOnReconnect } from '../utils/reconnectRecovery';
@@ -60,6 +59,10 @@ const EDIT_RECONCILIATION_HINT = [
 // Active chat surface. Shared session, streaming, composer and permission logic
 // lives in chat/hooks; this module owns how that state is presented.
 function ChatInterface({
+  active = true,
+  sessionScope = 'chat',
+  historyRevision,
+  emptyState,
   selectedProject: selectedProjectFromShell,
   selectedSession,
   ws,
@@ -217,6 +220,8 @@ function ChatInterface({
     scheduleScrollToBottom,
     pauseScrollFollowing,
   } = useChatSessionState({
+    eventDriven: sessionScope === 'task',
+    historyRevision,
     selectedProject,
     selectedSession,
     ws,
@@ -236,15 +241,21 @@ function ChatInterface({
   }, [bindReview, selectedProject, selectedSession?.id, currentSessionId, isLoading, sessionIsReadOnly]);
   useEffect(() => {
     const restored = (event: Event) => {
-      const id = (event as CustomEvent<{ sessionId: string }>).detail?.sessionId;
-      if (!id || id !== (selectedSession?.id ?? currentSessionId) || !selectedProject) return;
+      const detail = (event as CustomEvent<ReviewRestoredDetail>).detail;
+      if (!detail?.sessionId || detail.mode === 'files') return;
+      const { sessionId: id, projectName, projectPath } = detail;
+      if (id !== (selectedSession?.id ?? currentSessionId)) {
+        if (sessionStore.has(id)) void sessionStore.refreshFromServer(id, { afterRestore: true, projectName, projectPath });
+        return;
+      }
+      if (!selectedProject || (projectName && projectName !== selectedProject.name)
+          || (projectPath && projectPath !== (selectedProject.fullPath || selectedProject.path || selectedProject.name))) return;
       resetStreamingState();
-      sessionStore.clearRealtime(id);
       void refreshSessionMessages({ afterRestore: true });
     };
     window.addEventListener(REVIEW_RESTORED_EVENT, restored);
     return () => window.removeEventListener(REVIEW_RESTORED_EVENT, restored);
-  }, [selectedSession?.id, currentSessionId, selectedProject, sessionStore.clearRealtime, refreshSessionMessages, resetStreamingState]);
+  }, [selectedSession?.id, currentSessionId, selectedProject, sessionStore.has, sessionStore.refreshFromServer, refreshSessionMessages, resetStreamingState]);
 
   useEffect(() => {
     const ready = !isLoadingSessionMessages && !sessionLoadError && currentSessionId && currentSessionId === selectedSession?.id && chatMessages.length > 0;
@@ -262,8 +273,17 @@ function ChatInterface({
     subscribe: subscribe || contextSubscribe,
   });
   const sendingInputs = React.useMemo(() => inputQueue.queueState.sessionId === watchedSessionId
-    ? inputQueue.queueState.items.filter(isSendingInput)
-    : [], [inputQueue.queueState, watchedSessionId]);
+    ? inputQueue.queueState.items
+      .filter(isSendingInput)
+      // Queue dispatch and the transcript echo arrive as separate frames.
+      // Hide the provisional row as soon as its stable queue/run identity is
+      // visible in the transcript, even if the queue snapshot is one render
+      // behind. Matching by identity preserves legitimate same-text sends.
+      .filter((item) => !chatMessages.some((message) => (
+        message.type === 'user'
+        && (message.runId === item.id || message.turnId === item.id)
+      )))
+    : [], [inputQueue.queueState, watchedSessionId, chatMessages]);
   const sendingInputIds = sendingInputs.map((item) => item.id).join(',');
   useEffect(() => {
     if (sendingInputIds) scheduleScrollToBottom();
@@ -331,6 +351,7 @@ function ChatInterface({
     handleGrantSessionToolPermission,
     handleInputFocusChange,
   } = useChatComposerState({
+    active,
     selectedProject,
     selectedSession,
     currentSessionId,
@@ -415,6 +436,7 @@ function ChatInterface({
   ]);
 
   useChatRealtimeHandlers({
+    sessionScope,
     provider: 'g9agent',
     selectedProject,
     selectedSession,
@@ -900,8 +922,9 @@ function ChatInterface({
     <div className="pd-chat-canvas grid h-full min-h-0 min-w-0 grid-rows-[minmax(0,1fr)_auto] overflow-hidden bg-white dark:bg-neutral-950">
       <ErrorBoundary showDetails resetKeys={[selectedSession?.id, selectedProject?.name]}>
         <MessagesPane
+          emptyState={emptyState}
           scrollContainerRef={scrollContainerRef}
-          showReturnToLatest={canReturnToLatest}
+          showReturnToLatest={chatMessages.length > 0 && canReturnToLatest}
           onResumeScroll={scrollToBottom}
           onPauseScroll={pauseScrollFollowing}
           isLoadingSessionMessages={isLoadingSessionMessages}
@@ -928,6 +951,7 @@ function ChatInterface({
           onShowSettings={onShowSettings}
           onGrantSessionToolPermission={handleGrantSessionToolPermission}
           autoExpandTools={autoExpandTools}
+          autoScrollToBottom={autoScrollToBottom}
           showThinking={showThinking}
           inlineThinking={inlineThinking}
           setInput={setInput}
@@ -939,8 +963,8 @@ function ChatInterface({
           runMode={runMode}
           planModeActive={effectivePermissionMode === 'plan'}
           sessionStore={sessionStore}
-          onFork={sessionIsReadOnly ? undefined : handleFork}
-          onRegenerate={sessionIsReadOnly ? undefined : handleRegenerate}
+          onFork={sessionIsReadOnly || sessionScope === 'task' ? undefined : handleFork}
+          onRegenerate={sessionIsReadOnly || sessionScope === 'task' ? undefined : handleRegenerate}
           forkDisabled={isForkPending}
         />
       </ErrorBoundary>

@@ -37,7 +37,7 @@ test('backend and Windows path boundaries retain cross-platform regression', () 
 test('image inputs keep Docker verification, including shared desktop appearance sources', () => {
   for (const file of ['Dockerfile', '.dockerignore', 'docker-entrypoint.sh', 'ui/server/runtimeBootstrap.js',
     'ui/scripts/startup.js', 'scripts/prepare-computer-use.mjs', 'packages/config/index.cjs',
-    'apps/desktop/src/appearance.ts', 'apps/desktop/src/interfacePreferences.ts']) {
+    'apps/desktop/src/appearance.ts', 'apps/desktop/src/brand.ts', 'apps/desktop/src/interfacePreferences.ts']) {
     assert.equal(classifyCiChanges([file]).docker, true, file);
   }
   assert.equal(classifyCiChanges(['apps/desktop/src/appearance.ts']).web, true);
@@ -88,7 +88,8 @@ test('native dependencies, packaging, runtime bootstrap and release workflows re
     'pnpm-lock.yaml', 'package.json', 'ui/package.json', 'tsconfig.json', 'ui/vite.config.ts',
     'scripts/prepare-computer-use.mjs', 'ui/server/services/runtimeCoordination.js', 'ui/server/webRuntimeSupervisor.js',
     'scripts/computer-use/cua-driver.json', 'scripts/lib/mac-computer-use.mjs', 'resources/cua-driver/manifest.json', 'skills/pptx/runtime/package.json',
-    '.github/workflows/desktop-linux.yml', '.github/workflows/release.yml']) {
+    '.github/workflows/desktop-windows.yml', '.github/workflows/release.yml',
+    'packages/remote-worker/Cargo.lock', 'scripts/build-remote-worker.mjs']) {
     assert.equal(needsNativePackaging([file]), true, file);
   }
 });

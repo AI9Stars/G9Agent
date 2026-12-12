@@ -9,7 +9,7 @@ const mock = await vi.hoisted(async () => {
     return { gateway: null, home, previousHome };
 });
 vi.mock('./services/gatewayConnectionCache.js', () => ({ createGatewayConnectionCache: () => ({ get: async () => mock.gateway, invalidate: () => {} }) }));
-import { enqueueInputViaGateway, getInputQueueStateViaGateway, serializeQueuedInputForStorage, runChatViaGateway } from './g9agent-bridge.js';
+import { enqueueInputViaGateway, gatewayEventToFrames, getInputQueueStateViaGateway, serializeQueuedInputForStorage, runChatViaGateway, createAlwaysOnTurnEventForwarder, grantSessionPermissionViaGateway, steerQueuedInputViaGateway } from './g9agent-bridge.js';
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,8 +18,21 @@ import { randomUUID } from 'node:crypto';
 import { createRequestContextMiddleware, withAuthenticatedRequest } from './middleware/requestContext.js';
 import { anonymousRequestId, withRequestContext } from '../../src/network/requestContext.js';
 import { requestLimiters } from './middleware/rateLimits.js';
+import { backgroundChatWriter, createSessionActivityRegistry } from './session-activity.js';
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
 const item = id => ({ id, runId: id, command: 'fixture', displayText: id, options: { projectPath: '/tmp/sending-project' } });
+
+it('preserves the Gateway grant acknowledgement for a scheduled task conversation', async () => {
+    const entry = 'bash:printf:*';
+    const grantSessionPermission = vi.fn().mockResolvedValue({ granted: true, entry });
+    mock.gateway = { grantSessionPermission };
+
+    expect(await grantSessionPermissionViaGateway('cron:fixture', entry)).toEqual({ granted: true, entry });
+    expect(grantSessionPermission).toHaveBeenCalledWith({ sessionKey: 'cron:fixture', entry });
+    expect(await grantSessionPermissionViaGateway('new-session-fixture', entry)).toEqual({ granted: false });
+    grantSessionPermission.mockResolvedValueOnce({ granted: false });
+    expect(await grantSessionPermissionViaGateway('cron:fixture', entry)).toEqual({ granted: false });
+});
 
 it('serializes authenticated HTTP attribution before crossing the gateway boundary', async () => {
     const calls = [];
@@ -161,6 +174,52 @@ it.each([false, true])('acknowledges a retry after execution without dispatching
 });
 
 
+it('uses the resulting plan from Gateway, excluding cancelled steps and private todo text', () => {
+    const activity = createSessionActivityRegistry();
+    const forward = event => {
+        const [frame] = gatewayEventToFrames({ ...event, runId: 'run' }, 'session', 'g9agent');
+        return activity.receive('owner', frame);
+    };
+    forward({ type: 'turn_started' });
+    const start = forward({ type: 'tool_call_started', name: 'todo_write', toolCallId: 't1',
+        argsPreview: JSON.stringify({ todos: [{ status: 'completed' }] }) });
+    expect(start.progress.phase).toBe('planning');
+    expect(start.progress.checklist).toBeUndefined();
+    const todos = ['completed', 'in_progress', 'pending', 'cancelled'].map(status => ({ status, content: 'private' }));
+    const result = forward({ type: 'tool_call_finished', ok: true, toolName: 'todo_write', toolCallId: 't1',
+        data: { todos }, resultPreview: 'private' });
+    expect(result.progress.checklist).toEqual({ done: 1, total: 3 });
+    expect(JSON.stringify(result)).not.toContain('private');
+    const read = forward({ type: 'tool_call_started', name: 'read_file', toolCallId: 't2' });
+    expect(read.progress).toMatchObject({ phase: 'reading', checklist: { done: 1, total: 3 } });
+});
+
+it.each([true, false])('routes background chat results without taking over the foreground session (accepted: %s)', async accepted => {
+    const activity = createSessionActivityRegistry();
+    const foreground = [], watched = [];
+    const writer = backgroundChatWriter('owner', { send: frame => foreground.push(frame) },
+        (frame, owner) => activity.receive(owner, frame),
+        (id, frame, owner) => watched.push({ id, frame, owner }));
+    const runId = randomUUID();
+    const gateway = {
+        async *submitTurn() {
+            yield { type: 'input_accepted', runId };
+            yield { type: 'turn_completed', runId, finishReason: 'completed', usage: {} };
+        },
+    };
+    const result = await runChatViaGateway('Background test', { projectPath: '/tmp/sending-project', runId },
+        writer, 'g9agent', { getGateway: async () => {
+            if (!accepted) throw new Error('Gateway unavailable');
+            return gateway;
+        } });
+    expect(result.inputAccepted).toBe(accepted);
+    expect(foreground).toEqual([]);
+    expect(watched[0]).toMatchObject({ id: result.sessionKey, owner: 'owner', frame: { kind: 'session_created' } });
+    expect(activity.snapshot('owner')).toMatchObject([{
+        sessionId: result.sessionKey, processing: false, attentionId: accepted ? runId : `error:${runId}`,
+    }]);
+});
+
 it('assigns a real ID before startup failure without acknowledging the input', async () => {
     const frames = [];
     const result = await runChatViaGateway('fixture', { projectPath: '/tmp/sending-project', runId: 'failed-start' },
@@ -252,4 +311,50 @@ it.each(['general', 'G9Agent'])('uses the new cwd for existing and new General c
         expect(path.dirname(root)).toBe(path.resolve(os.tmpdir()));
         await rm(root, { recursive: true, force: true });
     }
+});
+
+it('applies task guidance exactly once and dispatches queued replies after a background run has released admission', async () => {
+    let active = true;
+    const calls = [], frames = [];
+    mock.gateway = {
+        getActiveTurnSnapshot: async () => ({ active, runId: active ? 'scheduled-run' : undefined, events: [] }),
+        steerTurn: vi.fn(async () => ({ accepted: true })),
+        async *submitTurn(input) {
+            calls.push(input);
+            yield { type: 'input_accepted', runId: input.runId };
+            yield { type: 'turn_completed', runId: input.runId, finishReason: 'completed', usage: {} };
+        },
+    };
+    const sid = 'cron:dialog-guidance';
+    const forward = createAlwaysOnTurnEventForwarder((_session, frame) => frames.push(frame));
+    const emit = event => forward('always-on:turn-event', { sessionKey: sid, channelKey: 'cron', event: { runId: 'scheduled-run', ...event } });
+    emit({ type: 'agent_status', event: 'cron_input', detail: { projectKey: '/tmp/sending-project', message: 'Scheduled work' } });
+    await enqueueInputViaGateway(sid, item('guidance'), { send: frame => frames.push(frame) });
+    expect((await steerQueuedInputViaGateway(sid, 'guidance', { send: frame => frames.push(frame) })).ok).toBe(true);
+    expect(mock.gateway.steerTurn).toHaveBeenCalledWith(expect.objectContaining({ sessionKey: sid, runId: 'scheduled-run' }));
+    emit({ type: 'steer_applied', itemId: 'guidance', text: 'Use verified sources' });
+    expect((await getInputQueueStateViaGateway(sid)).items).toEqual([]);
+    await enqueueInputViaGateway(sid, item('followup'), { send: frame => frames.push(frame) });
+    emit({ type: 'turn_completed', finishReason: 'completed', usage: {} });
+    expect(calls).toHaveLength(0);
+    active = false;
+    emit({ type: 'agent_status', event: 'cron_settled', detail: { finishReason: 'completed' } });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    expect(calls[0]).toMatchObject({ sessionKey: sid, runId: 'followup' });
+    expect((await getInputQueueStateViaGateway(sid)).items).toEqual([]);
+    expect(frames.filter(frame => frame.role === 'user' && frame.queueItemId === 'guidance')).toHaveLength(1);
+});
+
+it('retains unapplied task guidance in a paused queue when background execution fails', async () => {
+    mock.gateway = { getActiveTurnSnapshot: async () => ({ active: false, events: [] }), submitTurn: vi.fn() };
+    const sid = 'cron:failed-guidance';
+    const forward = createAlwaysOnTurnEventForwarder(() => {});
+    const emit = event => forward('always-on:turn-event', { sessionKey: sid, channelKey: 'cron', event: { runId: 'failed-run', ...event } });
+    emit({ type: 'agent_status', event: 'cron_input', detail: { projectKey: '/tmp/sending-project', message: 'Scheduled work' } });
+    await enqueueInputViaGateway(sid, item('retained-guidance'), { send() {} });
+    emit({ type: 'agent_status', event: 'cron_settled', detail: { finishReason: 'error' } });
+    const queue = await getInputQueueStateViaGateway(sid);
+    expect(queue).toMatchObject({ paused: true, pauseReason: 'previous_turn_failed' });
+    expect(queue.items.map(item => item.id)).toEqual(['retained-guidance']);
+    expect(mock.gateway.submitTurn).not.toHaveBeenCalled();
 });

@@ -5,6 +5,7 @@ import type { DesktopCommand, DesktopMenuState } from "./desktopCommands";
 import type { DesktopAppearance } from './appearance';
 import type { FilePickerRequest, FilePickerResult } from './filePicker';
 import type { NotificationPreferences, SystemNotification } from '../../../ui/shared/notifications';
+import type { CompanionActivity, CompanionRead } from '../../../ui/shared/companion';
 
 installWindowChrome(process.platform, ipcRenderer);
 
@@ -20,6 +21,34 @@ type RuntimeStatus = {
 
 contextBridge.exposeInMainWorld("g9agentDesktop", {
   platform: process.platform,
+  companionEnabled: (value?: boolean) => ipcRenderer.invoke('g9agent:pico-preference', value),
+  onCompanionEnabled: (listener: (enabled: boolean) => void) => {
+    const receive = (_: IpcRendererEvent, enabled: boolean) => listener(enabled);
+    ipcRenderer.on('g9agent:pico-enabled', receive);
+    return () => ipcRenderer.off('g9agent:pico-enabled', receive);
+  },
+  publishCompanion: (activity: CompanionActivity | null) => ipcRenderer.invoke('g9agent:pico-activity', activity),
+  onCompanionRead: (listener: (results: CompanionRead[], scope: string) => void) => {
+    const receive = (_: IpcRendererEvent, results: CompanionRead[], scope: string) => listener(results, scope);
+    ipcRenderer.on('g9agent:pico-read', receive);
+    return () => ipcRenderer.off('g9agent:pico-read', receive);
+  },
+  onCompanionSubmit: (submit: (text: string, scope: string) => boolean) => {
+    const receive = (_: IpcRendererEvent, id: string, text: string, scope: string) => {
+      let success = false;
+      try { success = submit(text, scope); }
+      finally { void ipcRenderer.invoke('g9agent:pico-result', id, success).catch(() => {}); }
+    };
+    ipcRenderer.on('g9agent:pico-submit', receive);
+    return () => ipcRenderer.off('g9agent:pico-submit', receive);
+  },
+  reconcileSystemNotifications: (value: { scope: string; ids: string[] }) => ipcRenderer.invoke('g9agent:notification-reconcile', value),
+  dismissSystemNotification: (value: { scope: string; id: string }) => ipcRenderer.invoke('g9agent:notification-dismiss', value),
+  onSystemNotificationDismiss: (callback: (value: { scope: string; id: string }) => void) => {
+    const listener = (_event: IpcRendererEvent, value: { scope: string; id: string }) => callback(value);
+    ipcRenderer.on('g9agent:notification-dismissed', listener);
+    return () => ipcRenderer.off('g9agent:notification-dismissed', listener);
+  },
   getUninstallStatus: () => ipcRenderer.invoke('g9agent:uninstall-status') as Promise<{ supported: boolean }>,
   uninstall: () => ipcRenderer.invoke('g9agent:uninstall') as Promise<{ canceled: boolean }>,
   getNotificationStatus: () => ipcRenderer.invoke('g9agent:notification-status'),
@@ -69,6 +98,7 @@ contextBridge.exposeInMainWorld("g9agentDesktop", {
   retryRuntime: () => ipcRenderer.invoke("g9agent:retry-runtime"),
   openRuntimeLog: () => ipcRenderer.invoke("g9agent:open-runtime-log"),
   pickFolder: () => ipcRenderer.invoke("g9agent:pick-folder"),
+  pickSshIdentity: () => ipcRenderer.invoke('g9agent:pick-ssh-identity') as Promise<string | null>,
   openDirectory: (directory: string) => ipcRenderer.invoke('g9agent:open-directory', directory) as Promise<boolean>,
   pickFiles: (request: FilePickerRequest) => ipcRenderer.invoke('g9agent:pick-files', request) as Promise<FilePickerResult>,
 });

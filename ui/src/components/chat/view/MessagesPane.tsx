@@ -57,6 +57,8 @@ type DiffLine = { type: string; content: string; lineNum: number };
 
 type MessagesPaneProps = {
   scrollContainerRef: RefObject<HTMLDivElement>;
+  emptyState?: ReactNode;
+  allowReply?: boolean;
   showReturnToLatest?: boolean;
   onResumeScroll?: () => void;
   onPauseScroll?: (messageKey?: string) => void;
@@ -86,6 +88,7 @@ type MessagesPaneProps = {
     suggestion: G9AgentPermissionSuggestion,
   ) => SessionPermissionGrantResult | null | undefined;
   autoExpandTools?: boolean;
+  autoScrollToBottom?: boolean;
   showThinking?: boolean;
   inlineThinking?: boolean;
   setInput: Dispatch<SetStateAction<string>>;
@@ -363,6 +366,8 @@ function isForkedChatSession(session: ProjectSession | null): boolean {
 function MessagesPane({
   scrollContainerRef,
   showReturnToLatest = false,
+  emptyState,
+  allowReply = true,
   onResumeScroll,
   onPauseScroll,
   isLoadingSessionMessages,
@@ -387,6 +392,7 @@ function MessagesPane({
   onShowSettings,
   onGrantSessionToolPermission,
   autoExpandTools,
+  autoScrollToBottom,
   showThinking,
   inlineThinking,
   setInput,
@@ -531,7 +537,7 @@ function MessagesPane({
   }, [subagentActivities]);
   const subagentThinkingByIdRef = useRef(new Map<string, string>());
   const subagentThinkingById = (() => {
-    if (!sessionId || !sessionStore) {
+    if (!showThinking || !sessionId || !sessionStore) {
       if (subagentThinkingByIdRef.current.size === 0) return subagentThinkingByIdRef.current;
       subagentThinkingByIdRef.current = new Map();
       return subagentThinkingByIdRef.current;
@@ -1032,6 +1038,7 @@ function MessagesPane({
         autoExpandTools={Boolean(autoExpandTools && item.renderIndex > latestUserRenderIndex && !sendingInputs.length)}
         showThinking={showThinking}
         inlineThinking={inlineThinking}
+        autoScrollToBottom={autoScrollToBottom}
         isProcessExpanded={isProcessExpanded}
         onProcessExpandedChange={handleProcessExpandedChange}
         isToolSectionExpanded={isToolSectionExpanded}
@@ -1102,6 +1109,7 @@ function MessagesPane({
     latestUserRenderIndex,
     getMessageKey,
     autoExpandTools,
+    autoScrollToBottom,
     activeRunId,
     createDiff,
     handleMeasuredItemHeight,
@@ -1266,7 +1274,7 @@ function MessagesPane({
             <span>{t('loading', { defaultValue: 'Loading...' })}</span>
           </div>
         </div>
-      ) : isNewConversationEmpty ? (
+      ) : isEmpty && emptyState ? emptyState : isNewConversationEmpty ? (
         <div className="mx-auto flex h-full max-w-[720px] flex-col items-center justify-center gap-4 px-6 py-10 text-center">
           <div className="text-[15px] font-medium text-neutral-900 dark:text-neutral-100">
             {selectedProject
@@ -1392,7 +1400,7 @@ function MessagesPane({
         </div>
       )}
 
-      <AssistantReplyQuoteAction />
+      {allowReply && <AssistantReplyQuoteAction />}
       {openSubagentId ? (
         <SubagentDetailModal
           subagentId={openSubagentId}
@@ -1404,6 +1412,9 @@ function MessagesPane({
           createDiff={createDiff}
           onFileOpen={onFileOpen}
           showThinking={showThinking}
+          inlineThinking={inlineThinking}
+          autoScrollToBottom={autoScrollToBottom}
+          autoExpandTools={autoExpandTools}
           isRunning={isOpenSubagentRunning}
           onClose={() => setOpenSubagentId(null)}
         />
@@ -1477,7 +1488,7 @@ function getLiveStatusStep(
   const retryProgress = (workingStatus as any)?.retryProgress;
   if (retryProgress) {
     const parts: string[] = [];
-    const retryReasons = ['network_error', 'server_error', 'continuation', 'rate_limit', 'overloaded', 'zero_usage'];
+    const retryReasons = ['network_error', 'server_error', 'continuation', 'rate_limit', 'overloaded', 'zero_usage', 'fallback'];
     if (retryReasons.includes(retryProgress.reason)) parts.push(t(`working.retryReasons.${retryProgress.reason}`));
     if (retryProgress.provider) parts.push(retryProgress.provider);
     if (retryProgress.model) parts.push(retryProgress.model);

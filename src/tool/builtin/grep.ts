@@ -121,7 +121,10 @@ export function createGrepTool(): G9AgentToolDefinition<GrepInput> {
     isReadOnly: () => true,
     isConcurrencySafe: () => true,
     execute: async (input, context) => {
-      const resolved = resolveG9AgentWorkspacePath(input.path ?? ".", context, { mustExist: true });
+      const resolved = resolveG9AgentWorkspacePath(input.path ?? ".", context, {
+        mustExist: true,
+        allowRegisteredReadFiles: true,
+      });
       if (!resolved.ok) {
         throw new G9AgentToolRuntimeError(resolved.error.code, resolved.error.message, resolved.error.details);
       }

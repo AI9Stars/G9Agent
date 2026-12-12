@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dist = path.join(root, 'ui/dist');
 const artifacts = path.join(root, 'artifacts/startup-continuity');
+const embeddedLogo = 'data:image/png;base64,' + await fs.readFile(path.join(dist, 'logo-256.png'), 'base64');
 await fs.mkdir(artifacts, { recursive: true });
 const types = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
@@ -95,7 +96,8 @@ try {
         await expect(brand).toHaveCSS('display', 'flex');
         await expect(brand).toHaveCSS('justify-content', 'center');
         await expect(brand).toHaveCSS('white-space', 'nowrap');
-        await expect(brand.locator('img')).toHaveJSProperty('naturalWidth', 256);
+        await expect(brand.locator('img:visible')).toHaveJSProperty('naturalWidth', 256);
+        expect(await brand.locator('img').getAttribute('src') === embeddedLogo, 'startup embeds the same logo served in the sidebar').toBe(true);
         const mark = await brand.locator('img').boundingBox(), wordmark = await brand.locator('span').boundingBox();
         expect(Math.abs(mark.y + mark.height / 2 - wordmark.y - wordmark.height / 2)).toBeLessThanOrEqual(1);
         expect(Math.abs((mark.x + wordmark.x + wordmark.width) / 2 - (await page.viewportSize()).width / 2)).toBeLessThanOrEqual(1);
@@ -120,7 +122,18 @@ try {
       } finally { releaseApp(); }
       await expect(page.getByRole('button', { name: language === 'zh-CN' ? '设置' : 'Settings', exact: true })).toBeVisible({ timeout: 30000 });
       await expect(page.locator('.pd-startup-screen')).toHaveCount(0);
-      await expect(page.locator('.brand-wordmark')).toHaveText(language === 'zh-CN' ? '九格智能体' : 'G9Agent');
+      const sidebarBrand = page.locator('.sidebar-brand-row .brand-wordmark');
+      await expect(sidebarBrand).toHaveText(language === 'zh-CN' ? '九格智能体' : 'G9Agent');
+      const sidebarLogo = sidebarBrand.locator('img:visible');
+      await expect(sidebarLogo).toHaveJSProperty('naturalWidth', 256);
+      await expect(sidebarLogo).toHaveAttribute('src', '/logo-256.png');
+      expect(await sidebarBrand.evaluate(brand => {
+        const frame = brand.getBoundingClientRect();
+        const art = brand.querySelector('img').getBoundingClientRect();
+        const text = brand.querySelector('span').getBoundingClientRect();
+        return art.width >= 24 && art.left >= frame.left - 1 && art.right < text.left &&
+          text.right <= frame.right + 1 && Math.abs((art.top + art.bottom - text.top - text.bottom) / 2) <= 1;
+      }), 'the full sidebar logo and live wordmark must fit on one line').toBe(true);
       const samples = await page.evaluate(() => window.startupSamples);
       expect(samples.length).toBeGreaterThan(1);
       for (let i = 0; i < samples.length; i++) {

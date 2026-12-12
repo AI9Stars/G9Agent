@@ -33,14 +33,25 @@ import {
     uiFilesToAttachments,
 } from './g9agent-bridge.js';
 
+it('forwards scheduled results as visible messages with the same identity as durable history', () => {
+    const event = { type: 'agent_status', event: 'cron_result', detail: { runId: 'run-1', message: 'Daily report\n\nReady' } };
+    const forward = vi.fn();
+    createAlwaysOnTurnEventForwarder(forward)('always-on:turn-event', { sessionKey: 'web:source', channelKey: 'web', event });
+    expect(forward).toHaveBeenCalledWith('web:source', expect.objectContaining({
+        id: 'cron-result:run-1', kind: 'text', role: 'assistant', content: 'Daily report\n\nReady', isFinal: true,
+        turnId: 'cron-result:run-1',
+    }));
+    expect(gatewayEventToFrames(event, 'web:source', 'g9agent')[0].id).toBe('cron-result:run-1');
+});
+
 it.each(['completed', 'aborted_streaming', 'aborted_tools', 'model_error'])('preserves execution timing through the real %s Gateway projection', reason => {
     const result = { type: reason === 'completed' ? 'success' : reason.startsWith('aborted') ? 'aborted' : 'error',
         sessionId: 's', turnId: 'r', stopReason: reason, usage: {}, permissionDenials: [], turns: 1,
         startedAt: '2026-09-01T00:00:00Z', completedAt: '2026-09-01T00:01:20Z' };
     const projected = mapAgentEvent({ type: 'turn_completed', sessionId: 's', turnId: 'r', result }, 'r');
     const complete = projected.find(event => event.type === 'turn_completed');
-    expect(complete).toMatchObject({ startedAt: result.startedAt, completedAt: result.completedAt });
-    expect(gatewayEventToFrames(complete, 's', 'g9agent')[0]).toMatchObject({ kind: 'complete',
+    expect(complete).toMatchObject({ startedAt: result.startedAt, completedAt: result.completedAt, turns: result.turns });
+    expect(gatewayEventToFrames(complete, 's', 'g9agent')[0]).toMatchObject({ kind: 'complete', turns: result.turns,
         turnTiming: { startedAt: result.startedAt, completedAt: result.completedAt, finishReason: reason } });
 });
 
@@ -744,6 +755,21 @@ describe('gatewayEventToFrames agent status errors', () => {
         });
     });
 
+    it('delivers omitted model images as a notice during the active turn', () => {
+        const key = 'chat:agentStatus.modelImagesOmitted.message';
+        const frames = gatewayEventToFrames({
+            type: 'agent_status',
+            event: 'model_images_omitted',
+            runId: 'run',
+            detail: { message: 'Images were omitted.', messageI18n: { key }, visible: true },
+        }, 'web:s_test', 'g9agent');
+        expect(frames).toMatchObject([{
+            id: 'model-images-omitted:run', kind: 'agent_notice', runId: 'run',
+            content: 'Images were omitted.', contentI18n: { key },
+        }]);
+        expect(frames[0]).not.toHaveProperty('terminal');
+    });
+
     it('renders new semantic status events as error frames', () => {
         const frames = gatewayEventToFrames({
             type: 'agent_status',
@@ -916,6 +942,16 @@ describe('gatewayEventToFrames agent status errors', () => {
             code: 'gateway_unavailable',
             userHint: 'Start or restart the G9Agent gateway, then retry this message.',
         });
+    });
+});
+
+describe('scheduled task input frames', () => {
+    it('uses ordinary user messages with the task run identity', () => {
+        const frames = gatewayEventToFrames({ type: 'agent_status', event: 'cron_input', runId: 'task-run-1',
+            detail: { message: 'Scheduled instructions', taskId: 'task-1' } }, 'cron:task-1', 'g9agent');
+        expect(frames).toHaveLength(1);
+        expect(frames[0]).toMatchObject({ kind: 'text', role: 'user', content: 'Scheduled instructions',
+            sessionId: 'cron:task-1', runId: 'task-run-1' });
     });
 });
 

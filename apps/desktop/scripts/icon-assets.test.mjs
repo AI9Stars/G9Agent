@@ -10,59 +10,33 @@ import sharp from 'sharp';
 
 const icons = new URL('../resources/icons/', import.meta.url);
 const web = new URL('../../../ui/public/', import.meta.url);
+const logo = fs.readFileSync(new URL('logo-256.png', web));
 
-async function filledCanvas(input) {
+async function checkLogo(input, size, { argb = false } = {}) {
   const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-  assert.equal(info.width, info.height);
-  const mid = Math.floor(info.width / 2);
-  for (const [x, y] of [[0, mid], [info.width - 1, mid], [mid, 0], [mid, info.height - 1]]) {
-    const offset = (y * info.width + x) * 4;
-    assert.ok(data[offset + 3] > 240, 'artwork must reach every side of its canvas');
-    const [r, g, b] = data.subarray(offset, offset + 3);
-    assert.ok(r > 130 && g >= r && b >= g && b > 235, 'edges must retain the light sky and clouds');
-  }
-  const top = mid * 4;
-  assert.ok(data[top + 2] - data[top] > 65, 'the top edge must be blue, not a white plate');
-  const middle = (mid * info.width + mid) * 4;
-  assert.ok(data[middle] > 225 && data[middle + 1] > 204, 'Pico must have a cream face');
-  let scarf = false;
-  for (let i = 4 * info.width * Math.floor(info.height * .68); i < data.length; i += 4) {
-    if (data[i] > 190 && data[i + 1] < 165 && data[i + 2] < 140) scarf = true;
-  }
-  assert.ok(scarf, 'the red scarf must survive downscaling');
-}
-test('the shared high-resolution PNG retains the full canvas', async () => {
-  const png = fs.readFileSync(new URL('icon.png', icons));
-  assert.equal((await sharp(png).metadata()).width, 1024);
-  await filledCanvas(png);
-});
-
-function checkMacTile(png, size) {
-  const inset = new Map([[16, 1], [32, 3], [64, 6], [128, 13], [256, 25], [512, 50], [1024, 100]]).get(size);
-  return checkInsetTile(png, size, inset, 42);
-}
-
-async function checkInsetTile(png, size, inset, maxShadowAlpha = 0) {
-  const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   assert.deepEqual([info.width, info.height], [size, size]);
-  assert.ok(inset);
-  const alpha = (x, y) => data[(y * size + x) * 4 + 3];
-  for (let i = 0; i < size; i++) {
-    const inside = i >= inset && i < size - inset;
-    for (const opacity of [alpha(i, size / 2), alpha(size / 2, i)]) {
-      assert.ok(inside ? opacity >= 250 : opacity <= maxShadowAlpha, `misaligned ${size}px tile at ${i}`);
+  const expected = await sharp(logo).resize(size, size).ensureAlpha().raw().toBuffer();
+  if (argb) {
+    // iconutil returns straight RGBA. Compare premultiplied values to account
+    // for rounding on translucent pixels in the two legacy ICNS slots.
+    for (const pixels of [data, expected]) {
+      for (let i = 0; i < pixels.length; i += 4) {
+        for (let c = 0; c < 3; c++) pixels[i + c] = Math.round(pixels[i + c] * pixels[i + 3] / 255);
+      }
     }
   }
-  assert.equal(alpha(0, 0), 0);
-  assert.equal(alpha(size - 1, size - 1), 0);
-  const width = size - 2 * inset;
-  await filledCanvas(await sharp(png).extract({ left: inset, top: inset, width, height: width }).png().toBuffer());
+  assert.ok(data.equals(expected), 'each size must preserve the canonical fork artwork, colors and transparency');
 }
 
-test('macOS Dock, helper and packaged ICNS tiles share centered optical bounds', async () => {
+test('the shared high-resolution PNG retains the full canvas', async () => {
+  const png = fs.readFileSync(new URL('icon.png', icons));
+  await checkLogo(png, 1024);
+});
+
+test('macOS Dock, helper and packaged ICNS tiles use the original artwork', async () => {
   const dock = fs.readFileSync(new URL('icon-mac.png', icons));
-  await checkMacTile(dock, 1024);
-  await checkMacTile(fs.readFileSync(new URL('../../../scripts/computer-use/icon.png', import.meta.url)), 1024);
+  await checkLogo(dock, 1024);
+  assert.ok(fs.readFileSync(new URL('../../../scripts/computer-use/icon.png', import.meta.url)).equals(logo));
   const icns = fs.readFileSync(new URL('icon.icns', icons));
   assert.equal(icns.toString('ascii', 0, 4), 'icns');
   assert.equal(icns.readUInt32BE(4), icns.length);
@@ -78,7 +52,7 @@ test('macOS Dock, helper and packaged ICNS tiles share centered optical bounds',
     if (type === 'ic04' || type === 'ic05') {
       assert.equal(payload.toString('ascii', 0, 4), 'ARGB');
     } else {
-      await checkMacTile(payload, remaining.get(type));
+      await checkLogo(payload, remaining.get(type));
     }
     if (type === 'ic10') assert.ok(dock.equals(payload), 'the development Dock and packaged 1024px icon must match');
     remaining.delete(type);
@@ -87,15 +61,17 @@ test('macOS Dock, helper and packaged ICNS tiles share centered optical bounds',
   assert.equal(remaining.size, 0);
 });
 
-test('macOS decodes all standard and Retina icons with Pico intact', { skip: process.platform !== 'darwin' }, async () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'pilotdeck-icns-'));
+test('macOS decodes all standard and Retina icons with the G9Agent logo intact', { skip: process.platform !== 'darwin' }, async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'g9agent-icns-'));
   try {
-    const output = path.join(root, 'PilotDeck.iconset');
+    const output = path.join(root, 'G9Agent.iconset');
     execFileSync('/usr/bin/iconutil', ['-c', 'iconset', '-o', output, fileURLToPath(new URL('icon.icns', icons))]);
     for (const points of [16, 32, 128, 256, 512]) {
       for (const scale of [1, 2]) {
         const file = `icon_${points}x${points}${scale === 2 ? '@2x' : ''}.png`;
-        await checkMacTile(fs.readFileSync(path.join(output, file)), points * scale);
+        await checkLogo(fs.readFileSync(path.join(output, file)), points * scale, {
+          argb: scale === 1 && points <= 32,
+        });
       }
     }
   } finally {
@@ -106,7 +82,7 @@ test('macOS decodes all standard and Retina icons with Pico intact', { skip: pro
 for (const [filename, expected] of [
   ['icon.ico', [256, 128, 96, 64, 48, 40, 32, 24, 20, 16]],
   ['installer-icon.ico', [48, 32, 16]],
-]) test(`Windows ${filename} contains Pico in all expected BMP sizes`, async () => {
+]) test(`Windows ${filename} contains the G9Agent logo in all expected BMP sizes`, async () => {
   const ico = fs.readFileSync(new URL(filename, icons));
   const sizes = [];
   for (let i = 0; i < ico.readUInt16LE(4); i++) {
@@ -117,34 +93,31 @@ for (const [filename, expected] of [
       const source = offset + 40 + ((size - y - 1) * size + x) * 4, target = (y * size + x) * 4;
       rgba[target] = ico[source + 2]; rgba[target + 1] = ico[source + 1]; rgba[target + 2] = ico[source]; rgba[target + 3] = ico[source + 3];
     }
-    await filledCanvas(await sharp(rgba, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer());
+    await checkLogo(await sharp(rgba, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer(), size);
     sizes.push(size);
   }
   assert.deepEqual(sizes, expected);
 });
+
 test('Windows ships an explicit Start/Search tile with a matching background and full-size artwork', () => {
-  const manifest = fs.readFileSync(new URL('../resources/PilotDeck.VisualElementsManifest.xml', import.meta.url), 'utf8');
-  assert.match(manifest, /BackgroundColor="#CDE8FF"/);
+  const manifest = fs.readFileSync(new URL('../resources/G9Agent.VisualElementsManifest.xml', import.meta.url), 'utf8');
+  assert.match(manifest, /BackgroundColor="#0B2353"/);
   for (const name of ['Square150x150Logo', 'Square70x70Logo']) assert.ok(manifest.includes(`${name}="resources\\icons\\icon.png"`));
   const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url)));
-  assert.ok(pkg.build.win.extraFiles.some(file => file.to === 'PilotDeck.VisualElementsManifest.xml'));
+  assert.ok(pkg.build.win.extraFiles.some(file => file.to === 'G9Agent.VisualElementsManifest.xml'));
 });
 
-test('Linux packaging preserves centered transparent margins at every launcher size', async () => {
+test('Linux launcher assets preserve the original transparent margins at every size', async () => {
   const require = createRequire(import.meta.url);
   const builderRequire = createRequire(require.resolve('electron-builder/package.json'));
   const { convertIcon } = builderRequire('app-builder-lib/out/util/iconConverter.js');
   const desktop = fileURLToPath(new URL('../', import.meta.url));
-  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url)));
-  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'pilotdeck-linux-icons-'));
+  const output = fs.mkdtempSync(path.join(os.tmpdir(), 'g9agent-linux-icons-'));
   try {
-    const { icons: resolved } = await convertIcon({ sources: [pkg.build.linux.icon], fallbackSources: [],
+    const { icons: resolved } = await convertIcon({ sources: ['resources/icons/linux'], fallbackSources: [],
       roots: [desktop], format: 'set', outDir: output });
-    const insets = new Map([[16, 1], [32, 1], [48, 2], [64, 3], [128, 5], [256, 11], [512, 21]]);
-    assert.deepEqual(resolved.map(icon => icon.size), [...insets.keys()]);
-    for (const { file, size } of resolved) {
-      await checkInsetTile(file, size, insets.get(size));
-    }
+    assert.deepEqual(resolved.map(icon => icon.size), [16, 32, 48, 64, 128, 256, 512]);
+    for (const { file, size } of resolved) await checkLogo(file, size);
   } finally {
     assert.ok(path.resolve(output).startsWith(path.resolve(os.tmpdir()) + path.sep));
     fs.rmSync(output, { recursive: true, force: true });
@@ -153,6 +126,7 @@ test('Linux packaging preserves centered transparent margins at every launcher s
 
 test('Web manifest entries load at their advertised sizes and OS masks have opaque edges', async () => {
   const manifest = JSON.parse(fs.readFileSync(new URL('manifest.json', web)));
+  assert.deepEqual(JSON.parse(fs.readFileSync(new URL('manifest.zh-CN.json', web))).icons, manifest.icons);
   for (const purpose of ['any', 'maskable']) {
     for (const size of [192, 512]) {
       assert.ok(manifest.icons.some(icon => icon.purpose === purpose && icon.sizes === `${size}x${size}`));
@@ -163,21 +137,33 @@ test('Web manifest entries load at their advertised sizes and OS masks have opaq
     const { width, height, format } = await sharp(file).metadata();
     assert.equal(format, 'png');
     assert.equal(`${width}x${height}`, sizes);
-    await filledCanvas(file);
-    if (purpose === 'maskable') assert.equal((await sharp(file).stats()).isOpaque, true);
+    if (purpose === 'maskable') {
+      assert.equal((await sharp(file).stats()).isOpaque, true);
+      const inset = width / 8;
+      const inner = width - 2 * inset;
+      const expected = await sharp(logo).resize(inner).flatten({ background: '#fff' }).raw().toBuffer();
+      const tile = await sharp(file).extract({ left: inset, top: inset, width: inner, height: inner }).raw().toBuffer();
+      assert.ok(tile.equals(expected), 'the original mark must fit inside the maskable safe zone');
+    } else if (width === 152 || width === 180) {
+      // These entries also serve as Apple touch icons, checked below.
+      assert.equal(new URL('.' + src, web).pathname, new URL(`icons/icon-${width}x${width}.png`, web).pathname);
+    } else {
+      await checkLogo(file, width);
+    }
   }
   for (const size of [152, 180]) {
     const file = fs.readFileSync(new URL(`icons/icon-${size}x${size}.png`, web));
-    assert.equal((await sharp(file).metadata()).width, size);
-    assert.equal((await sharp(file).stats()).isOpaque, true);
+    const expected = await sharp(logo).resize(size).flatten({ background: '#fff' }).raw().toBuffer();
+    const { data, info } = await sharp(file).raw().toBuffer({ resolveWithObject: true });
+    assert.deepEqual([info.width, info.height], [size, size]);
+    assert.ok(data.equals(expected), 'Apple touch icons must use the G9Agent artwork on opaque white');
   }
 });
 
 test('Linux tray uses compact color artwork and monochrome templates preserve transparency', async () => {
   for (const [name, size] of [['tray-linux.png', 24], ['tray-linux-badge-base.png', 32]]) {
     const linux = fs.readFileSync(new URL(name, icons));
-    assert.equal((await sharp(linux).metadata()).width, size);
-    await filledCanvas(linux);
+    await checkLogo(linux, size);
   }
   for (const [url, size] of [
     [new URL('trayTemplate.png', icons), 18],

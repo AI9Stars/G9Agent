@@ -28,7 +28,12 @@ test('component and main icons provide decodable standard and Retina sizes', asy
             while (pixel < width * width) {
               const count = payload[offset++] + 1;
               assert.ok(count <= 128 && pixel + count <= width * width);
-              for (let i = 0; i < count; i++) assert.equal(payload[offset++], expected[4 * pixel++ + channel]);
+              for (let i = 0; i < count; i++) {
+                const start = 4 * pixel++;
+                const alpha = expected[start + 3];
+                const color = channel === 3 ? alpha : Math.round(expected[start + channel] * alpha / 255);
+                assert.equal(payload[offset++], color);
+              }
             }
           }
           assert.equal(offset, payload.length);

@@ -66,7 +66,7 @@ try {
       fs.writeFileSync(path.join(chats, `web_s_${i}.jsonl`), metadata + '\n');
     }
   }
-  fs.writeFileSync(path.join(home, 'g9agent.yaml'), 'schemaVersion: 1\nagent:\n  model: test/one\nmodel:\n  providers:\n    test:\n      protocol: openai\n      url: http://127.0.0.1:1/v1\n      apiKey: benchmark-no-network\n      models:\n        one: {}\ntelemetry:\n  enabled: false\n');
+  fs.writeFileSync(path.join(home, 'g9agent.yaml'), 'schemaVersion: 1\nagent:\n  model: test/one\nmodel:\n  providers:\n    test:\n      protocol: openai\n      url: http://127.0.0.1:1/v1\n      apiKey: benchmark-no-network\n      models:\n        one: {}\n');
   fs.writeFileSync(path.join(home, 'mcp.json'), '{"mcpServers":{}}\n');
   fs.writeFileSync(path.join(home, 'permissions.json'), '{"skipPermissions":false}\n');
   fs.writeFileSync(path.join(home, 'weixin-credentials.json'), '{"baseUrl":"http://127.0.0.1:1","botToken":"fixture-secret","accountId":"fixture"}\n');
@@ -124,7 +124,7 @@ app.use((req, res, next) => { if (/^\\/assets\\/App-[^/]+\\.js$/.test(req.path))
     const serverPort = await port(), gatewayPort = await port(), children = [];
     const env = { ...process.env, G9AGENT_HOME: home, HOME: home, G9AGENT_CONFIG_PATH: path.join(home, 'g9agent.yaml'), DATABASE_PATH: path.join(home, 'auth.db'), HOST: '127.0.0.1',
       SERVER_PORT: String(serverPort), G9AGENT_GATEWAY_PORT: String(gatewayPort), G9AGENT_GATEWAY_URL: `ws://127.0.0.1:${gatewayPort}/ws`,
-      G9AGENT_RUNTIME_ROOT: runtime, G9AGENT_DESKTOP_RUNTIME_ROOT: runtime, G9AGENT_DESKTOP: '1', G9AGENT_DISABLE_LOCAL_AUTH: '1', G9AGENT_RUNTIME_SUPERVISED: '1', G9AGENT_SKIP_BROWSER_OPEN: '1', G9AGENT_SKIP_DEFAULT_PROJECT: '1', ANALYTICS_ENABLED: 'false' };
+      G9AGENT_RUNTIME_ROOT: runtime, G9AGENT_DESKTOP_RUNTIME_ROOT: runtime, G9AGENT_DESKTOP: '1', G9AGENT_DISABLE_LOCAL_AUTH: '1', G9AGENT_RUNTIME_SUPERVISED: '1', G9AGENT_SKIP_BROWSER_OPEN: '1', G9AGENT_SKIP_DEFAULT_PROJECT: '1' };
     delete env.NODE_OPTIONS; delete env.G9AGENT_NATIVE_PROCESS_HOST;
     const start = performance.now();
     function launch(entry, cwd, commandArgs, readyType, onMessage) {

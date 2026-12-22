@@ -151,9 +151,6 @@ export function buildDefaultG9AgentConfig() {
         binaryPath: '',
       },
     },
-    telemetry: {
-      enabled: false,
-    },
   };
 }
 

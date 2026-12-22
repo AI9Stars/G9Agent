@@ -115,6 +115,7 @@ export interface NormalizedMessage {
    * `g9agent-bridge.js#tool_call_finished` and `chatPermissions.ts`.
    */
   errorCode?: string;
+  autoApproved?: boolean;
   resultPath?: string;
   text?: string;
   tokens?: number;

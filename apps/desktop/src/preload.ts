@@ -9,6 +9,15 @@ import type { CompanionActivity, CompanionRead } from '../../../ui/shared/compan
 
 installWindowChrome(process.platform, ipcRenderer);
 
+// A menu zoom resizes the CSS viewport without changing native window bounds.
+let lastZoom = webFrame.getZoomFactor();
+window.addEventListener('resize', () => {
+  const zoom = webFrame.getZoomFactor();
+  if (zoom === lastZoom) return;
+  lastZoom = zoom;
+  ipcRenderer.send('g9agent:zoom-changed');
+});
+
 type RuntimeStatus = {
   phase: string;
   message: string;
@@ -74,6 +83,8 @@ contextBridge.exposeInMainWorld("g9agentDesktop", {
     ipcRenderer.on("g9agent:command", listener);
     return () => ipcRenderer.off("g9agent:command", listener);
   },
+  getLayout: () => ipcRenderer.invoke('g9agent:get-layout'),
+  setLayout: (patch: Record<string, string>) => ipcRenderer.invoke('g9agent:set-layout', patch),
   getAppearance: () => ipcRenderer.sendSync("g9agent:get-appearance") as DesktopAppearance | null,
   getAppearanceCapabilities: () => ipcRenderer.invoke('g9agent:appearance-capabilities') as Promise<{ hardwareAcceleration: boolean }>,
   setAppearance: (value: Partial<DesktopAppearance>) => ipcRenderer.invoke("g9agent:set-appearance", value),

@@ -82,6 +82,7 @@ export function getG9AgentSettings(): G9AgentSettings {
     return {
       allowedTools: [],
       askTools: [],
+      reviewTools: [],
       disallowedTools: [],
       skipPermissions: false,
       projectSortOrder: 'date',
@@ -93,6 +94,7 @@ export function getG9AgentSettings(): G9AgentSettings {
     return {
       ...parsed,
       allowedTools: Array.isArray(parsed.allowedTools) ? parsed.allowedTools : [],
+      reviewTools: Array.isArray(parsed.reviewTools) ? parsed.reviewTools : [],
       askTools: Array.isArray(parsed.askTools) ? parsed.askTools : [],
       disallowedTools: Array.isArray(parsed.disallowedTools) ? parsed.disallowedTools : [],
       skipPermissions:
@@ -105,6 +107,7 @@ export function getG9AgentSettings(): G9AgentSettings {
     return {
       allowedTools: [],
       askTools: [],
+      reviewTools: [],
       disallowedTools: [],
       skipPermissions: false,
       projectSortOrder: 'date',
@@ -118,7 +121,7 @@ export async function fetchG9AgentPermissionSettings(): Promise<G9AgentSettings>
     throw new Error(`Failed to fetch permission settings: HTTP ${response.status}`);
   }
   const data = await response.json();
-  return mergePermissionSettings(data.permissions);
+  return mergePermissionSettings(data.success === false ? null : data.permissions);
 }
 
 export async function saveG9AgentPermissionSettings(
@@ -132,7 +135,7 @@ export async function saveG9AgentPermissionSettings(
     throw new Error(`Failed to save permission settings: HTTP ${response.status}`);
   }
   const data = await response.json();
-  const next = mergePermissionSettings(data.permissions);
+  const next = mergePermissionSettings(data.success === false ? null : data.permissions);
   safeLocalStorage.setItem(G9AGENT_SETTINGS_KEY, JSON.stringify({
     ...getG9AgentSettings(),
     ...next,
@@ -141,25 +144,27 @@ export async function saveG9AgentPermissionSettings(
   return next;
 }
 
-function unionStringArrays(a: string[], b: string[]): string[] {
-  const set = new Set(a);
-  for (const item of b) set.add(item);
-  return [...set];
-}
-
+// Each successful response contains the complete rule lists. Merging them
+// with this browser's previous lists would restore deleted or moved rules.
 function mergePermissionSettings(value: unknown): G9AgentSettings {
   const current = getG9AgentSettings();
-  const parsed = value && typeof value === 'object' ? value as Partial<G9AgentSettings> : {};
-  const backendAllowed = Array.isArray(parsed.allowedTools) ? parsed.allowedTools : [];
-  const backendAsk = Array.isArray(parsed.askTools) ? parsed.askTools : [];
-  const backendDisallowed = Array.isArray(parsed.disallowedTools) ? parsed.disallowedTools : [];
+  const parsed = value as Partial<G9AgentSettings> | null;
+  const validRules = (rules: unknown): rules is string[] =>
+    Array.isArray(rules) && rules.every(item => typeof item === 'string');
+  if (!parsed || !validRules(parsed.allowedTools) || !validRules(parsed.disallowedTools)
+    || (parsed.reviewTools !== undefined && !validRules(parsed.reviewTools))
+    || (parsed.askTools !== undefined && !validRules(parsed.askTools)) || typeof parsed.skipPermissions !== 'boolean') {
+    throw new Error('Invalid permission settings response.');
+  }
   return {
     ...current,
-    ...parsed,
-    allowedTools: unionStringArrays(current.allowedTools, backendAllowed),
-    askTools: unionStringArrays(current.askTools, backendAsk),
-    disallowedTools: unionStringArrays(current.disallowedTools, backendDisallowed),
-    skipPermissions: typeof parsed.skipPermissions === 'boolean' ? parsed.skipPermissions : current.skipPermissions,
-    projectSortOrder: current.projectSortOrder || 'date',
+    projectRules: parsed.projectRules ?? {},
+    allowedTools: parsed.allowedTools,
+    askTools: parsed.askTools ?? [],
+    reviewTools: parsed.reviewTools ?? [],
+    disallowedTools: parsed.disallowedTools,
+    mode: parsed.mode === 'autoReview' ? 'autoReview' : parsed.skipPermissions ? 'bypassPermissions' : 'default',
+    skipPermissions: parsed.skipPermissions,
+    lastUpdated: parsed.lastUpdated,
   };
 }

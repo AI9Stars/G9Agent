@@ -19,6 +19,7 @@ import { migrateLegacyProject } from '@g9agent/config';
  * G9Agent path conventions (~/.g9agent/, .g9agent/).
  */
 
+import type { ContextDiagnostic } from "../protocol/types.js";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
@@ -42,7 +43,7 @@ export class InstructionDiscovery {
     private readonly pilotHome: string,
   ) {}
 
-  async discover(signal?: AbortSignal): Promise<InstructionLayer[]> {
+  async discover(signal?: AbortSignal, _report?: (warning: ContextDiagnostic) => void): Promise<InstructionLayer[]> {
     signal?.throwIfAborted();
     const layers: InstructionLayer[] = [];
     const seen = new Set<string>();

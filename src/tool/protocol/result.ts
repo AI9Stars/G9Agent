@@ -7,6 +7,8 @@ import type { G9AgentToolResultContent, G9AgentToolSupplementalMessage } from ".
 
 export type G9AgentToolSuccessResult = {
   type: "success";
+  /** Set only by the runtime, outside tool-supplied metadata. */
+  approvalReview?: import("../../permission/review/ApprovalReviewer.js").ReviewRecord;
   toolCallId: string;
   toolName: string;
   content: G9AgentToolResultContent[];

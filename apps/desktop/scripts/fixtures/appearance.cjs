@@ -35,6 +35,8 @@ function publishWindowState() {
 }
 nativeTheme.on('updated', publishWindowState);
 ipcMain.on('g9agent:get-runtime-status', event => { event.returnValue = { phase: 'ready', progress: 100, completed: true }; });
+ipcMain.handle('g9agent:get-layout', () => ({}));
+ipcMain.handle('g9agent:set-layout', () => {});
 ipcMain.on('g9agent:get-appearance', e => { e.returnValue = read(); });
 ipcMain.on('g9agent:get-window-state', e => { e.returnValue = windowState(); });
 ipcMain.handle('g9agent:set-appearance', (_e, value) => {

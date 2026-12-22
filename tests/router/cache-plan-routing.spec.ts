@@ -8,7 +8,6 @@ import type { CanonicalModelRequest, ModelRuntime, ModelRuntimeOptions } from ".
 import { createRouterRuntime } from "../../src/router/RouterRuntime.js";
 import type { RouterConfig } from "../../src/router/config/schema.js";
 import { calculateInputCost, calculateCacheReadCost } from "../../src/router/utils/modelPricing.js";
-import { currentRequestContext, requestContextHeaders, withRequestContext } from "../../src/network/requestContext.js";
 import { DefaultContextRuntime } from "../../src/context/DefaultContextRuntime.js";
 import { buildCachePlan } from "../../src/context/cache/CachePlan.js";
 
@@ -104,43 +103,23 @@ for (const isMainAgent of [true, false]) {
   });
 }
 
-test("compaction model headers retain the originating turn without leaking concurrent context", async () => {
-  const home = mkdtempSync(join(tmpdir(), "g9agent-compaction-headers-"));
-  const saved = { home: process.env.G9AGENT_HOME, mode: process.env.G9AGENT_REQUEST_HEADERS };
-  process.env.G9AGENT_HOME = home;
-  process.env.G9AGENT_REQUEST_HEADERS = "full";
-  const seen: Record<string, string>[] = [];
+test("concurrent compactions do not attach attribution to provider options", async () => {
+  let calls = 0;
   const router = createRouterRuntime(config, { modelRuntime: { ...runtime,
     async *stream(_request, options) {
       await new Promise(resolve => setTimeout(resolve, 2));
-      seen.push(requestContextHeaders(options?.requestContext));
+      assert.equal(Object.hasOwn(options ?? {}, "requestContext"), false);
+      calls++;
     },
   } });
   const request: CanonicalModelRequest = { provider: "primary", model: "main", messages: [{ role: "user", content: [{ type: "text", text: "Summarize" }] }] };
   try {
-    await Promise.all(["turn-a", "turn-b"].map(turnId => withRequestContext({ turnId, sessionId: turnId }, async () => {
-      for await (const _event of router.stream(request, { sessionId: turnId, turnId: "compact", isMainAgent: false })) { /* drain */ }
-      assert.equal(currentRequestContext().turnId, turnId);
-    })));
-    for (const turnId of ["turn-a", "turn-b"]) {
-      const expected = requestContextHeaders({ turnId, sessionId: turnId });
-      const actual = seen.find(headers => headers["x-g9agent-session-id"] === expected["x-g9agent-session-id"]);
-      assert.equal(actual?.["x-g9agent-turn-id"], expected["x-g9agent-turn-id"]);
-      assert.equal(actual?.["x-g9agent-purpose"], "compaction");
-    }
-    for await (const _event of router.stream(request, { sessionId: "manual", turnId: "compact", isMainAgent: false })) { /* drain */ }
-    assert.equal(seen.at(-1)?.["x-g9agent-turn-id"], undefined);
-    assert.equal(seen.at(-1)?.["x-g9agent-purpose"], "compaction");
-    await withRequestContext({ turnId: "outer-turn" }, async () => {
-      for await (const _event of router.stream(request, { sessionId: "normal", turnId: "real-turn", isMainAgent: false })) { /* drain */ }
-    });
-    assert.equal(seen.at(-1)?.["x-g9agent-turn-id"], requestContextHeaders({ turnId: "real-turn" })["x-g9agent-turn-id"]);
-    assert.equal(seen.at(-1)?.["x-g9agent-purpose"], "conversation");
+    await Promise.all(["turn-a", "turn-b"].map(async sessionId => {
+      for await (const _event of router.stream(request, { sessionId, turnId: "compact", isMainAgent: false })) { /* drain */ }
+    }));
+    assert.equal(calls, 2);
   } finally {
     await router.shutdown();
-    if (saved.home === undefined) delete process.env.G9AGENT_HOME; else process.env.G9AGENT_HOME = saved.home;
-    if (saved.mode === undefined) delete process.env.G9AGENT_REQUEST_HEADERS; else process.env.G9AGENT_REQUEST_HEADERS = saved.mode;
-    rmSync(home, { recursive: true, force: true });
   }
 });
 

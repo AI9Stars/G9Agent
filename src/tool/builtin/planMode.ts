@@ -262,6 +262,7 @@ export function createExitPlanModeTool(): G9AgentToolDefinition<ExitPlanModeInpu
       }
 
       if (action === EXIT_PLAN_MODE_EXECUTE) {
+        context.reviewHistory?.confirm("approved_plan", plan);
         context.planTodo?.markPlanApproved(plan);
         const titleMatch = plan.match(/^#\s+(.+)$/m);
         const planTitle = titleMatch?.[1];

@@ -1,5 +1,6 @@
 import path from 'path'
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { defineConfig, loadEnv } from 'vite'
 import react from '@vitejs/plugin-react'
 import { fileURLToPath } from 'url'
@@ -12,6 +13,18 @@ import { startupLabels } from '../apps/desktop/src/startupPresentation'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const repoRoot = path.resolve(__dirname, '..')
+
+// Public icons keep stable paths for installed PWAs and older clients. Give
+// new references a shared content revision, including the unbundled worker.
+function iconRevision() {
+  const dir = path.join(__dirname, 'public')
+  const hash = createHash('sha256')
+  const icons = readdirSync(path.join(dir, 'icons')).filter(name => name.endsWith('.png')).sort()
+  for (const file of ['manifest.json', 'manifest.zh-CN.json', 'favicon.svg', 'g9agent-icon-128.png', 'logo-256.png', ...icons.map(name => `icons/${name}`)]) {
+    hash.update(file).update(readFileSync(path.join(dir, file)))
+  }
+  return hash.digest('hex').slice(0, 16)
+}
 
 export default defineConfig(({ mode }) => {
   // Load the single root .env and let exported shell vars override file values.
@@ -52,14 +65,32 @@ export default defineConfig(({ mode }) => {
   ]
 
   const disableLocalAuth = isLocalAuthDisabled(env.G9AGENT_DISABLE_LOCAL_AUTH)
+  const revision = iconRevision()
+  const stampIcons = text => text.replaceAll('__G9AGENT_ICONS__', revision)
+  const pwaFiles = ['manifest.json', 'manifest.zh-CN.json', 'sw.js']
+  const renderPwa = name => stampIcons(readFileSync(path.join(__dirname, 'public', name), 'utf8'))
 
   return {
     define: {
-      'import.meta.env.VITE_G9AGENT_VERSION': JSON.stringify(env.G9AGENT_VERSION || JSON.parse(readFileSync(path.join(repoRoot, 'package.json'), 'utf8')).version),
-      'import.meta.env.VITE_G9AGENT_REQUEST_HEADERS': JSON.stringify(env.G9AGENT_REQUEST_HEADERS || 'full'),
+      'import.meta.env.VITE_G9AGENT_ICONS': JSON.stringify(revision),
       'import.meta.env.VITE_DISABLE_LOCAL_AUTH': JSON.stringify(disableLocalAuth ? 'true' : 'false'),
     },
     plugins: [react(), {
+      name: 'g9agent-public-icons',
+      transformIndexHtml: stampIcons,
+      configureServer(server) {
+        server.middlewares.use((req, res, next) => {
+          const name = req.url?.split('?')[0].slice(1)
+          if (!pwaFiles.includes(name)) return next()
+          res.setHeader('Content-Type', name === 'sw.js' ? 'text/javascript' : 'application/manifest+json')
+          res.setHeader('Cache-Control', 'no-cache')
+          res.end(renderPwa(name))
+        })
+      },
+      writeBundle({ dir }) {
+        for (const name of pwaFiles) writeFileSync(path.join(dir, name), renderPwa(name))
+      },
+    }, {
       name: 'continuous-startup-shell',
       transformIndexHtml(html, context) {
         // Standalone component fixtures do not boot the application or dismiss
@@ -86,7 +117,7 @@ export default defineConfig(({ mode }) => {
             document.title = name;
             document.documentElement.lang = language === 'zh-CN' ? 'zh-CN' : 'en';
             document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', name);
-            document.querySelector('link[rel="manifest"]')?.setAttribute('href', language === 'zh-CN' ? '/manifest.zh-CN.json' : '/manifest.json');
+            document.querySelector('link[rel="manifest"]')?.setAttribute('href', (language === 'zh-CN' ? '/manifest.zh-CN.json' : '/manifest.json') + '?v=${revision}');
             var mode = desktop?.themeMode || localStorage.getItem('themeMode') || localStorage.getItem('theme') || 'system';
             if (!['light', 'dark', 'system'].includes(mode)) mode = 'system';
             var dark = mode === 'dark' || (mode === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);

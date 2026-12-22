@@ -127,7 +127,18 @@ Function G9AgentAbort
 FunctionEnd
 !endif
 
+; SHCNE_UPDATEITEM + SHCNF_PATHW. Notify Explorer about existing G9Agent
+; items only, including shortcuts kept across upgrades.
+!macro G9AgentRefreshIcon file
+  ${If} ${FileExists} "${file}"
+    System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x0005, w "${file}", p 0)'
+  ${EndIf}
+!macroend
+
 !macro customInstall
+  !insertmacro G9AgentRefreshIcon "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  !insertmacro G9AgentRefreshIcon "$newStartMenuLink"
+  !insertmacro G9AgentRefreshIcon "$DESKTOP\${PRODUCT_NAME}.lnk"
   StrCpy $G9AgentPhase "done"
   SendMessage $G9AgentProgress 0x0402 1000 0
   SetDetailsPrint both

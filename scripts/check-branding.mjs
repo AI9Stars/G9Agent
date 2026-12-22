@@ -31,7 +31,7 @@ const logoHash = file => createHash('sha256').update(fs.readFileSync(file)).dige
 assert.equal(logoHash('ui/public/logo-256.png'), '36c58fcbe68e6c7231358bed117acacbe37e5e76da791dd60c577ac93ed27a4b', 'Preserve the original fork logo');
 assert.equal(logoHash('scripts/computer-use/icon.png'), logoHash('ui/public/logo-256.png'));
 assert.equal(logoHash('ui/public/g9agent-icon-128.png'), logoHash('ui/public/icons/icon-128x128.png'));
-assert.match(fs.readFileSync('ui/index.html', 'utf8'), /href="\/g9agent-icon-128\.png\?v=g9agent3"/);
+assert.match(fs.readFileSync('ui/index.html', 'utf8'), /href="\/g9agent-icon-128\.png\?v=__G9AGENT_ICONS__"/);
 assert.equal(json('ui/public/manifest.json').name, 'G9Agent');
 assert.equal(json('ui/public/manifest.zh-CN.json').name, '九格智能体');
 assert.equal(app.build.nsis.differentialPackage, true);

@@ -19,6 +19,9 @@ import { exportRuntimeLogs } from './runtimeLogExport';
 import { createDesktopUninstaller } from './desktopUninstall';
 import { badgeBitmap, createDesktopNotifications, nativeNotificationOptions } from './notifications';
 import { normalizeAppearance, renderLoadingHtml, startupText, type DesktopAppearance } from "./appearance";
+import { readDeviceFile, writeDeviceFile } from './deviceStorage';
+import { normalizeLayout } from './layoutPreferences';
+import { prepareWindow } from './windowState';
 import { saveAppearancePatch, appearanceImagePath, writeAppearanceImage } from './appearanceStorage';
 import { createFilePicker } from './filePicker';
 import { createSshIdentityPicker } from './sshIdentityPicker';
@@ -692,20 +695,19 @@ async function createOrShowWindow(): Promise<void> {
   }
 
   const icon = resolveAppIcon();
-  // The packaged app gets its Dock icon from the bundle's multi-resolution ICNS.
-  if (process.platform === "darwin" && !app.isPackaged && icon) app.dock?.setIcon(icon);
 
   nativeTheme.themeSource = readAppearance().themeMode;
   desktopMenuState = { ...emptyMenuState };
   updateApplicationMenu();
 
+  const ozone = app.commandLine.getSwitchValue('ozone-platform');
+  const wayland = process.platform === 'linux' &&
+    (ozone === 'wayland' || (ozone !== 'x11' && Boolean(process.env.WAYLAND_DISPLAY)));
+  const windowState = prepareWindow(app.getPath('userData'), screen, wayland);
   mainWindow = new BrowserWindow({
     ...windowChromeOptions(process.platform, nativeTheme.shouldUseDarkColors, readAppearance().lightAppearance),
     show: false,
-    width: 1320,
-    height: 900,
-    minWidth: 960,
-    minHeight: 640,
+    ...windowState.options,
     title: productName(readAppearance().language),
     ...(icon ? { icon } : {}),
     // Windows and Linux show their application menus in the title-bar overlay.
@@ -719,6 +721,7 @@ async function createOrShowWindow(): Promise<void> {
   });
 
   const recoveryWindow = mainWindow;
+  windowState.track(recoveryWindow);
   notifications.foreground(); // Clear stale OS badges when creating the main window.
   recoveryWindow.on('focus', () => notifications.foreground());
   const acknowledgeRestore = () => setImmediate(() => {
@@ -1162,6 +1165,18 @@ function readAppearance(): DesktopAppearance {
   } catch { return normalizeAppearance(null, locale); }
 }
 
+ipcMain.handle('g9agent:get-layout', event => {
+  requireUpdateSender(event);
+  return normalizeLayout(readDeviceFile(app.getPath('userData'), 'layout.json'));
+});
+ipcMain.handle('g9agent:set-layout', (event, patch: unknown) => {
+  requireUpdateSender(event);
+  const directory = app.getPath('userData');
+  const current = normalizeLayout(readDeviceFile(directory, 'layout.json'));
+  const changes = normalizeLayout(patch);
+  if (Object.keys(changes).length) writeDeviceFile(directory, 'layout.json', { ...current, ...changes });
+});
+
 ipcMain.on("g9agent:get-appearance", (event) => {
   try {
     requireUpdateSender(event);
@@ -1419,6 +1434,16 @@ if (!ownsInstance) {
   });
   app.whenReady()
     .then(async () => {
+      // Refresh only this running app. The signed ICNS remains the Finder and offline Dock icon.
+      if (process.platform === "darwin") {
+        try {
+          const file = resolveAppIcon();
+          const icon = file && nativeImage.createFromPath(file);
+          if (icon && !icon.isEmpty()) app.dock?.setIcon(icon);
+        } catch (error) {
+          console.warn("Could not refresh the Dock icon", error);
+        }
+      }
       await notifications.restoreReminders().catch(error => console.warn('Notification history recovery failed:', error));
       if (process.platform === "win32") Notification.handleActivation(details => notifications.activateReminder(details.arguments));
       if (process.platform === "win32" && app.isPackaged) {

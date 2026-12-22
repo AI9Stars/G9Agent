@@ -29,7 +29,7 @@ it('updates the title and install metadata, including after clearing notificatio
     syncProductBrand(language);
     expect(document.title).toBe(name);
     expect(meta.content).toBe(name);
-    expect(manifest.getAttribute('href')).toBe(file);
+    expect(manifest.getAttribute('href')).toBe(file + '?v=' + import.meta.env.VITE_G9AGENT_ICONS);
     await clearWebNotificationBadge();
     expect(document.title).toBe(name);
   }

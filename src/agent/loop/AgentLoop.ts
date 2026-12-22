@@ -1,3 +1,5 @@
+import { ApprovalHistory } from "../../permission/review/ApprovalHistory.js";
+import { startStage } from "../../runtime/turnTiming.js";
 import { StreamRetryBudget } from "../../model/config/retryDefaults.js";
 import { TurnTimeline } from "../stream/TurnTimeline.js";
 import { recoveryTranscriptPath } from "../../session/transcript/RecoveryTranscript.js";
@@ -113,6 +115,7 @@ export type AgentLoopInput = {
   maxTurns?: number;
   runMode?: AgentRunMode;
   permissionMode?: PermissionMode;
+  interactiveRequest?: string;
   allowedReadFiles?: string[];
   /** The user's actual permission preference before plan-mode override. */
   basePermissionMode?: PermissionMode;
@@ -143,12 +146,14 @@ export type AgentLoopRunResult = {
 };
 
 export type AgentLoopSeedState = {
+  approvalHistory?: ApprovalHistory;
   readFileState?: G9AgentReadFileStateMap;
   writeSnapshots?: G9AgentWriteSnapshotMap;
   allowedReadFiles?: string[];
 };
 
 export class AgentLoop {
+  private readonly approvalHistory: ApprovalHistory;
   private readonly readFileState: G9AgentReadFileStateMap;
   private readonly writeSnapshots: G9AgentWriteSnapshotMap;
   private readonly allowedReadFiles: Set<string>;
@@ -165,6 +170,7 @@ export class AgentLoop {
     private readonly dependencies: AgentRuntimeDependencies,
     seedState?: AgentLoopSeedState,
   ) {
+    this.approvalHistory = seedState?.approvalHistory ?? new ApprovalHistory();
     this.readFileState = cloneReadFileStateMap(seedState?.readFileState);
     this.writeSnapshots = cloneWriteSnapshotMap(seedState?.writeSnapshots);
     this.allowedReadFiles = new Set(seedState?.allowedReadFiles ?? []);
@@ -172,6 +178,7 @@ export class AgentLoop {
 
   snapshotFileState(): AgentLoopSeedState {
     return {
+      approvalHistory: this.approvalHistory,
       readFileState: cloneReadFileStateMap(this.readFileState),
       writeSnapshots: cloneWriteSnapshotMap(this.writeSnapshots),
       allowedReadFiles: [...this.allowedReadFiles],
@@ -209,6 +216,7 @@ export class AgentLoop {
   }
 
   private async *runOrdered(input: AgentLoopInput): AsyncGenerator<AgentEvent, AgentLoopRunResult, unknown> {
+    if (input.interactiveRequest !== undefined) this.approvalHistory.begin(input.turnId, input.interactiveRequest);
     this.clearTurnScopedTokenCaps();
     this.applyRunModeOverride(input.runMode);
     this.applyPermissionOverrides(input.permissionMode, input.permissionRules, input.basePermissionMode);
@@ -240,11 +248,15 @@ export class AgentLoop {
       return createTurnAbortedStatus({ reason: stringifyAbortReason(input.abortSignal?.reason) });
     };
     const allowedReadFiles = this.allowedReadFiles;
+    const reviewHistory = this.approvalHistory;
     const applySteerMessages = async function* (pending: AgentSteerMessage[]): AsyncGenerator<AgentEvent, void, unknown> {
       for (const steer of pending) {
         await input.onDurableMessage?.(steer.message);
         for (const filePath of steer.allowedReadFiles ?? []) {
           allowedReadFiles.add(filePath);
+        }
+        if (input.interactiveRequest !== undefined && steer.interactiveRequest !== undefined) {
+          reviewHistory.confirm("user", steer.interactiveRequest);
         }
         messages.push(steer.message);
         input.onSteerApplied?.(steer.itemId);
@@ -448,7 +460,9 @@ export class AgentLoop {
 
       if (this.dependencies.refreshToolCatalog) {
         try {
+          const endMcpWait = startStage("mcpWaitMs");
           await awaitWithAbort(input.abortSignal, () => this.dependencies.refreshToolCatalog!(this.dependencies.tools.registry, input.abortSignal));
+          endMcpWait();
         } catch {
           if (input.abortSignal?.aborted) continue;
           // Failed discovery leaves the last complete catalog available.
@@ -538,6 +552,7 @@ export class AgentLoop {
       // default model (the window used by the first tryAutoCompact above).
       let decision: RouterDecision;
       try {
+        const endRouting = startStage("routingMs");
         decision = input.modelOverride ? {
           provider: input.modelOverride.provider,
           model: input.modelOverride.model,
@@ -556,6 +571,7 @@ export class AgentLoop {
             ? { previousTier, previousProvider: stickyInfo.previousProvider, previousModel: stickyInfo.previousModel }
             : previousTier ? { previousTier } : undefined,
         }));
+        endRouting();
         input.abortSignal?.throwIfAborted();
         if (prepareCandidate) request = (await prepareCandidate(messages, decision)).request;
       } catch (error) {
@@ -1330,7 +1346,7 @@ export class AgentLoop {
             call, this.now, "Turn cancelled before tool execution.", missingToolResultRecoveryContext(), "tool_aborted",
           ));
         } else {
-          const toolContext = this.createToolContext(input, messages);
+          const toolContext = this.createToolContext(input, messages, executedRequest ?? decision);
           if (assembled.finishReason === "length" || assembled.hasRepairedToolCalls) {
             toolContext.outputTruncated = true;
           }
@@ -1715,6 +1731,7 @@ export class AgentLoop {
               model: options.decision.model,
             };
       }
+      const endTokenBudget = startStage("tokenBudgetMs");
       const snapshot = await tokenAccounting.evaluateRequestBudget(candidateRequest, {
         maxContextTokens,
         reservedOutputTokens: options.reservedOutputTokens,
@@ -1724,6 +1741,7 @@ export class AgentLoop {
           candidateRequest.model,
         )),
       });
+      endTokenBudget();
       return snapshot;
     };
   }
@@ -1912,13 +1930,18 @@ export class AgentLoop {
   private createToolContext(
     input: AgentLoopInput,
     messages: CanonicalMessage[],
+    target: { provider: string; model: string },
   ): G9AgentToolRuntimeContext {
+    const approval = this.config.parentApproval ?? (input.interactiveRequest !== undefined
+      ? { intent: input.interactiveRequest, provider: target.provider, model: target.model, history: this.approvalHistory }
+      : undefined);
     const planDirectoryPath = this.dependencies.planFileManager?.getPlanDirectoryPath();
     const planTodo = this.dependencies.planTodoManager?.forSession(input.sessionId);
     const canPrompt = input.canPrompt ?? this.config.permissionContext.canPrompt;
     const permissionContext = {
       ...this.config.permissionContext,
       cwd: this.config.cwd,
+      interactiveAccess: Boolean(approval),
       canPrompt,
       ...(planDirectoryPath ? { planDirectoryPath } : {}),
     };
@@ -1938,14 +1961,12 @@ export class AgentLoop {
       runMode: this.config.runMode ?? "agent",
       permissionMode: this.config.permissionMode,
       permissionContext,
+      ...(approval && canPrompt ? { reviewHistory: approval.history } : {}),
+      ...(approval && canPrompt && this.config.permissionMode === "autoReview"
+        ? { approval: { ...approval, batch: {} } } : {}),
       auditRecorder: this.dependencies.auditRecorder,
       now: this.now,
-      env: buildTurnEnvironment(
-        this.config.env,
-        this.config.cwd,
-        input.sessionId,
-        input.turnId,
-      ),
+      ...this.turnEnvironment(input),
       maxResultBytes: this.config.maxResultBytes,
       // Tools that need a secondary model call (e.g. `agent` subagents in
       // fallback mode, `web_fetch` extraction) get a thin adapter that
@@ -1964,7 +1985,7 @@ export class AgentLoop {
       elicitation: this.dependencies.elicitation,
       fileHistory: this.dependencies.fileHistory,
       subagentDepth: this.config.subagentDepth ?? 0,
-      subagent: this.buildSubagentForkApi(input, messages),
+      subagent: this.buildSubagentForkApi(input, messages, approval),
       modelMultimodal: this.config.modelMultimodal,
       maxOutputTokens: this.config.maxOutputTokens,
       readFileState: this.readFileState,
@@ -1992,6 +2013,7 @@ export class AgentLoop {
   private buildSubagentForkApi(
     input: AgentLoopInput,
     messages: CanonicalMessage[],
+    approval: AgentRuntimeConfig["parentApproval"],
   ): G9AgentSubagentForkApi {
     const depth = this.config.subagentDepth ?? 0;
     const maxDepth = this.config.maxSubagentDepth ?? 1;
@@ -2046,6 +2068,7 @@ export class AgentLoop {
           directive,
           parentConfig: {
             ...this.config,
+            parentApproval: approval ? { ...approval, delegation: directive } : undefined,
             permissionContext: {
               ...this.config.permissionContext,
               canPrompt: input.canPrompt ?? this.config.permissionContext.canPrompt,
@@ -2154,6 +2177,18 @@ export class AgentLoop {
     };
   }
 
+  private turnEnvironment(input: AgentLoopInput) {
+    const { pythonLease, cwd, env } = this.config;
+    const build = (base?: NodeJS.ProcessEnv) => buildTurnEnvironment(base, cwd, input.sessionId, input.turnId);
+    return {
+      env: build(pythonLease?.current().env ?? env),
+      resolveCommandEnv: pythonLease && (async () => {
+        const python = await awaitWithAbort(input.abortSignal, () => pythonLease.ready);
+        return build(python.env);
+      }),
+    };
+  }
+
   private async dispatchLifecycle(
     input: AgentLoopInput,
     event: G9AgentHookEvent,
@@ -2170,12 +2205,7 @@ export class AgentLoop {
       payload,
       matchQuery: event,
       signal: input.abortSignal,
-      env: buildTurnEnvironment(
-        this.config.env,
-        this.config.cwd,
-        input.sessionId,
-        input.turnId,
-      ),
+      ...this.turnEnvironment(input),
     }) ?? {
       effects: [],
       messages: [],
@@ -2782,6 +2812,7 @@ function isPermissionMode(value: unknown): value is AgentRuntimeConfig["permissi
   return (
     value === "default" ||
     value === "plan" ||
+    value === "autoReview" ||
     value === "bypassPermissions"
   );
 }

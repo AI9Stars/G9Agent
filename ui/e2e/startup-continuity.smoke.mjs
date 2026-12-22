@@ -91,6 +91,11 @@ try {
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         await expect(page.locator('#startup')).toBeVisible();
+        const icon = await page.locator('link[rel="icon"][type="image/png"]').getAttribute('href');
+        const revision = new URL(icon, url).search;
+        expect(revision).toMatch(/^\?v=[a-f0-9]{16}$/);
+        const manifest = language === 'zh-CN' ? '/manifest.zh-CN.json' : '/manifest.json';
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifest + revision);
         const brand = page.locator('.pd-startup-brand');
         await expect(brand).toHaveText(language === 'zh-CN' ? '九格智能体' : 'G9Agent');
         await expect(brand).toHaveCSS('display', 'flex');

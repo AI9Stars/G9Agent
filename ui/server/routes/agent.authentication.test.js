@@ -13,13 +13,11 @@ vi.mock('../database/db.js', () => ({
   githubTokensDb: {},
 }));
 vi.mock('../projects.js', () => ({ addProjectManually: async path => ({ path }) }));
-vi.mock('../g9agent-bridge.js', () => ({ runChatViaGateway: async message => {
+vi.mock('../g9agent-bridge.js', () => ({ runChatViaGateway: async (message, options) => {
   await new Promise(resolve => setTimeout(resolve, message.includes('alice') ? 5 : 1));
-  mocks.calls.set(message, requestContextHeaders({ purpose: 'conversation' }));
+  mocks.calls.set(message, options);
 } }));
 import agentRouter from './agent.js';
-import { createRequestContextMiddleware } from '../middleware/requestContext.js';
-import { anonymousRequestId, requestContextHeaders } from '../../../src/network/requestContext.js';
 import { requestLimiters } from '../middleware/rateLimits.js';
 
 const home = mkdtempSync(join(tmpdir(), 'g9agent-agent-context-'));
@@ -30,7 +28,6 @@ beforeAll(async () => {
   const app = express();
   app.use(requestLimiters.ingress);
   app.use(express.json());
-  app.use(createRequestContextMiddleware());
   app.use('/api/agent', agentRouter);
   server = await new Promise(resolve => { const listening = app.listen(0, '127.0.0.1', () => resolve(listening)); });
   url = `http://127.0.0.1:${server.address().port}/api/agent`;
@@ -46,49 +43,34 @@ afterAll(async () => {
 const send = (message, headers = {}, query = '') => fetch(url + query, { method: 'POST', headers: { 'content-type': 'application/json', ...headers },
   body: JSON.stringify({ projectPath: home, message, stream: false, cleanup: false, requestContext: { userId: 'spoofed' } }) });
 
-it('attributes concurrent API key users independently and preserves the response correlation ID', async () => {
+it('does not forward or echo legacy attribution for concurrent API key users', async () => {
   const users = ['alice', 'bob'];
-  const ids = await Promise.all(users.map(async user => {
+  await Promise.all(users.map(async user => {
     const requestId = randomUUID(); const deviceId = randomUUID();
     const response = await send(user, { 'x-api-key': `key-${user}`, 'x-g9agent-user-id': 'f'.repeat(32),
       'x-g9agent-request-id': requestId, 'x-g9agent-device-id': deviceId, 'x-g9agent-version': '2026.10.29' });
     expect(response.status).toBe(200);
     expect((await response.json()).success).toBe(true);
-    const headers = mocks.calls.get(user);
-    expect(headers['x-g9agent-user-id']).toBe(anonymousRequestId('user', user === 'alice' ? '1' : '2'));
-    expect(headers['x-g9agent-user-id']).toBe(response.headers.get('x-g9agent-user-id'));
-    expect(headers['x-g9agent-parent-request-id']).toBe(requestId);
-    expect(headers['x-g9agent-parent-request-id']).toBe(response.headers.get('x-g9agent-request-id'));
-    expect(headers['x-g9agent-device-id']).toBe(deviceId);
-    expect(headers['x-g9agent-client-version']).toBe('2026.10.29');
-    return headers['x-g9agent-user-id'];
+    expect(mocks.calls.get(user)).not.toHaveProperty('requestContext');
+    expect([...response.headers.keys()].filter(name => name.startsWith('x-g9agent-'))).toEqual([]);
   }));
-  expect(ids[0]).not.toBe(ids[1]);
 });
 it('initializes query-key and platform authentication contexts', async () => {
   expect((await send('query', {}, '?apiKey=key-alice')).status).toBe(200);
-  expect(mocks.calls.get('query')['x-g9agent-user-id']).toBe(anonymousRequestId('user', '1'));
+  expect(mocks.calls.has('query')).toBe(true);
   mocks.platform = true;
   expect((await send('platform')).status).toBe(200);
-  expect(mocks.calls.get('platform')['x-g9agent-user-id']).toBe(anonymousRequestId('user', 'platform-user'));
+  expect(mocks.calls.has('platform')).toBe(true);
 });
 it.each([undefined, 'inactive-key'])('rejects missing/inactive API keys before model dispatch (%s)', async key => {
   expect((await send('rejected', key ? { 'x-api-key': key } : {})).status).toBe(401);
   expect(mocks.calls.size).toBe(0);
 });
-it.each(['basic', 'off'])('preserves %s privacy mode for API key authentication', async mode => {
-  process.env.G9AGENT_REQUEST_HEADERS = mode;
-  const response = await send(mode, { 'x-api-key': 'key-alice' });
-  expect(response.status).toBe(200);
-  expect(response.headers.has('x-g9agent-user-id')).toBe(false);
-  expect(mocks.calls.get(mode)['x-g9agent-user-id']).toBeUndefined();
-});
-
-it.each([undefined, null, 'credential-shaped-value', 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('rejects invalid authenticated database IDs before attribution/dispatch (%s)', async id => {
+it.each([undefined, null, 'credential-shaped-value', 0, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])('rejects invalid authenticated database IDs before dispatch (%s)', async id => {
   mocks.invalidPrincipal = id;
   const response = await send('invalid-principal', { 'x-api-key': 'invalid-principal' });
   expect(response.status).toBe(401);
-  expect(response.headers.get('x-g9agent-user-id')).toBe(anonymousRequestId('user', 'local-profile'));
+  expect(response.headers.get('x-g9agent-user-id')).toBeNull();
   expect(mocks.calls.size).toBe(0);
 });
 

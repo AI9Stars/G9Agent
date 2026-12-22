@@ -69,7 +69,8 @@ function localize(language){
  const name=brandNames[language]||brandNames.en;
  document.title=name;document.documentElement.lang=language==='zh-CN'?'zh-CN':'en';
  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',name);
- document.querySelector('link[rel="manifest"]')?.setAttribute('href',language==='zh-CN'?'/manifest.zh-CN.json':'/manifest.json');
+ const manifest=document.querySelector('link[rel="manifest"]');
+ if(manifest?.href)manifest.setAttribute('href',(language==='zh-CN'?'/manifest.zh-CN.json':'/manifest.json')+new URL(manifest.href).search);
  document.querySelector('.pd-startup-brand span').textContent=name;
  document.querySelector('[role="progressbar"]').setAttribute('aria-label',name);
  document.querySelector('#failure h2').textContent=labels.failed;

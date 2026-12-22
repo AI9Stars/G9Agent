@@ -97,7 +97,7 @@ try {
         const manifest = language === 'zh-CN' ? '/manifest.zh-CN.json' : '/manifest.json';
         await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifest + revision);
         const brand = page.locator('.pd-startup-brand');
-        await expect(brand).toHaveText(language === 'zh-CN' ? '九格智能体' : 'G9Agent');
+        await expect(brand).toHaveText('九格智能体');
         await expect(brand).toHaveCSS('display', 'flex');
         await expect(brand).toHaveCSS('justify-content', 'center');
         await expect(brand).toHaveCSS('white-space', 'nowrap');
@@ -128,7 +128,7 @@ try {
       await expect(page.getByRole('button', { name: language === 'zh-CN' ? '设置' : 'Settings', exact: true })).toBeVisible({ timeout: 30000 });
       await expect(page.locator('.pd-startup-screen')).toHaveCount(0);
       const sidebarBrand = page.locator('.sidebar-brand-row .brand-wordmark');
-      await expect(sidebarBrand).toHaveText(language === 'zh-CN' ? '九格智能体' : 'G9Agent');
+      await expect(sidebarBrand).toHaveText('九格智能体');
       const sidebarLogo = sidebarBrand.locator('img:visible');
       await expect(sidebarLogo).toHaveJSProperty('naturalWidth', 256);
       await expect(sidebarLogo).toHaveAttribute('src', '/logo-256.png');
@@ -138,7 +138,7 @@ try {
         const text = brand.querySelector('span').getBoundingClientRect();
         return art.width >= 24 && art.left >= frame.left - 1 && art.right < text.left &&
           text.right <= frame.right + 1 && Math.abs((art.top + art.bottom - text.top - text.bottom) / 2) <= 1;
-      }), 'the full sidebar logo and live wordmark must fit on one line').toBe(true);
+      }), 'the full sidebar logo and Chinese lettering must fit on one line').toBe(true);
       const samples = await page.evaluate(() => window.startupSamples);
       expect(samples.length).toBeGreaterThan(1);
       for (let i = 0; i < samples.length; i++) {

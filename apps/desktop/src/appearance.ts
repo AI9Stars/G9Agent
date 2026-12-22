@@ -1,4 +1,4 @@
-import { productName } from './brand';
+import { CHINESE_PRODUCT_NAME, productName, WORDMARK_PATH, WORDMARK_VIEWBOX } from './brand';
 import { startupLabels, startupVisualProgress } from './startupPresentation';
 import { startupStyle } from './startupStyle';
 import { LEGACY_LIGHT_PRESETS, LIGHT_PRESETS, normalizeLightAppearance, deriveLightColors, type LightAppearance } from './lightAppearance';
@@ -54,7 +54,7 @@ export function renderLoadingHtml(appearance: DesktopAppearance, web = false, lo
 @media(prefers-color-scheme:dark){:root[data-theme="system"]{color-scheme:dark;--startup-bg:#23252b;--startup-fg:#f5f5f5;--startup-muted:#a3a3a3;--startup-line:#262626}}
 ${startupStyle}
 #failure{display:none}#startup[data-error=true] #loading{display:none}#startup[data-error=true] #failure{display:block}#saveStatus:empty{display:none}
-</style></head><body style="margin:0"><div class="pd-startup-screen" id="startup"><main><h1 class="pd-startup-brand"><img class="pd-startup-logo" src="${logoBase64 ? `data:image/png;base64,${logoBase64}` : '/logo-256.png'}" alt=""/><span>${productName(appearance.language)}</span></h1>
+</style></head><body style="margin:0"><div class="pd-startup-screen" id="startup"><main><h1 class="pd-startup-brand"><img class="pd-startup-logo" src="${logoBase64 ? `data:image/png;base64,${logoBase64}` : '/logo-256.png'}" alt=""/><span class="brand-lettering"><svg viewBox="${WORDMARK_VIEWBOX}" fill="none" stroke="currentColor" stroke-width="11.6" stroke-linecap="round" stroke-linejoin="round"><title>${CHINESE_PRODUCT_NAME}</title><path d="${WORDMARK_PATH}"/></svg></span></h1>
 <div id="loading" role="status"><div class="pd-startup-track" role="progressbar" aria-label="${productName(appearance.language)}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="8"><div class="pd-startup-bar" id="bar" style="width:8%"></div></div><p class="pd-startup-message" id="message">${labels.starting}</p></div>
 <section class="pd-startup-failure" id="failure" role="alert"><h2>${labels.failed}</h2><p class="reason" id="reason"></p><div class="pd-startup-meta" id="code"></div><p class="pd-startup-meta" id="log"></p><div class="pd-startup-actions"><button id="retry">${labels.restart}</button><button id="saveLog" class="secondary">${labels.save}</button></div><p class="pd-startup-meta" id="saveStatus" role="status"></p></section>
 </main></div><script>(()=>{
@@ -71,7 +71,6 @@ function localize(language){
  document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content',name);
  const manifest=document.querySelector('link[rel="manifest"]');
  if(manifest?.href)manifest.setAttribute('href',(language==='zh-CN'?'/manifest.zh-CN.json':'/manifest.json')+new URL(manifest.href).search);
- document.querySelector('.pd-startup-brand span').textContent=name;
  document.querySelector('[role="progressbar"]').setAttribute('aria-label',name);
  document.querySelector('#failure h2').textContent=labels.failed;
  document.getElementById('retry').textContent=labels.restart;

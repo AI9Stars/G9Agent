@@ -10,7 +10,19 @@ import sharp from 'sharp';
 
 const icons = new URL('../resources/icons/', import.meta.url);
 const web = new URL('../../../ui/public/', import.meta.url);
-const logo = fs.readFileSync(new URL('logo-256.png', web));
+const logo = fs.readFileSync(new URL('icon-source.png', icons));
+const small = fs.readFileSync(new URL('logo-256.png', web));
+
+test('native and UI images are derived from the vector master', async () => {
+  const vector = fs.readFileSync(new URL('logo.svg', web));
+  // Compare decoded artwork, independently of platform PNG compression.
+  const master = await sharp(vector).ensureAlpha().raw().toBuffer();
+  const rendered = await sharp(logo).ensureAlpha().raw().toBuffer();
+  assert.equal(master.length, rendered.length);
+  const difference = master.reduce((sum, channel, i) => sum + Math.abs(channel - rendered[i]), 0);
+  assert.ok(difference / master.length < 0.1, 'raster master must match the blue ring');
+  await checkLogo(small, 256);
+});
 
 async function checkLogo(input, size, { argb = false } = {}) {
   const { data, info } = await sharp(input).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
@@ -25,7 +37,7 @@ async function checkLogo(input, size, { argb = false } = {}) {
       }
     }
   }
-  assert.ok(data.equals(expected), 'each size must preserve the canonical fork artwork, colors and transparency');
+  assert.ok(data.equals(expected), 'each size must preserve the canonical blue ring, colors and transparency');
 }
 
 test('the shared high-resolution PNG retains the full canvas', async () => {
@@ -36,7 +48,7 @@ test('the shared high-resolution PNG retains the full canvas', async () => {
 test('macOS Dock, helper and packaged ICNS tiles use the original artwork', async () => {
   const dock = fs.readFileSync(new URL('icon-mac.png', icons));
   await checkLogo(dock, 1024);
-  assert.ok(fs.readFileSync(new URL('../../../scripts/computer-use/icon.png', import.meta.url)).equals(logo));
+  assert.ok(fs.readFileSync(new URL('../../../scripts/computer-use/icon.png', import.meta.url)).equals(small));
   const icns = fs.readFileSync(new URL('icon.icns', icons));
   assert.equal(icns.toString('ascii', 0, 4), 'icns');
   assert.equal(icns.readUInt32BE(4), icns.length);
@@ -81,7 +93,8 @@ test('macOS decodes all standard and Retina icons with the G9Agent logo intact',
 
 for (const [filename, expected] of [
   ['icon.ico', [256, 128, 96, 64, 48, 40, 32, 24, 20, 16]],
-  ['installer-icon.ico', [48, 32, 16]],
+  ['installer-icon.ico', [128, 96, 64, 48, 40, 32, 24, 20, 16]],
+  ['desktop.ico', [256, 128, 96, 64, 48, 40, 32, 24, 20, 16]],
 ]) test(`Windows ${filename} contains the G9Agent logo in all expected BMP sizes`, async () => {
   const ico = fs.readFileSync(new URL(filename, icons));
   const sizes = [];
@@ -93,7 +106,14 @@ for (const [filename, expected] of [
       const source = offset + 40 + ((size - y - 1) * size + x) * 4, target = (y * size + x) * 4;
       rgba[target] = ico[source + 2]; rgba[target + 1] = ico[source + 1]; rgba[target + 2] = ico[source]; rgba[target + 3] = ico[source + 3];
     }
-    await checkLogo(await sharp(rgba, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer(), size);
+    if (filename === 'desktop.ico') {
+      const pixel = (x, y) => rgba.subarray(4 * (Math.floor(y * size) * size + Math.floor(x * size))).subarray(0, 4);
+      assert.ok(pixel(0, 0)[3] < 20, 'rounded corners remain transparent');
+      assert.ok(pixel(.5, .5).every(c => c > 225), 'the shortcut has a light tile');
+      assert.ok(pixel(.5, .78)[2] > 200 && pixel(.5, .78)[0] < 80, 'the blue ring is visible');
+    } else {
+      await checkLogo(await sharp(rgba, { raw: { width: size, height: size, channels: 4 } }).png().toBuffer(), size);
+    }
     sizes.push(size);
   }
   assert.deepEqual(sizes, expected);

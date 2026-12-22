@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-compact-dark.png" />
-    <img src="assets/banner-compact.png" alt="九格智能体" width="480" />
+    <source media="(prefers-color-scheme: dark)" srcset="assets/banner-compact-dark.svg" />
+    <img src="assets/banner-compact.svg" alt="九格智能体" width="400" />
   </picture>
 </p>
 

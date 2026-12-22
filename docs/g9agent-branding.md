@@ -1,14 +1,16 @@
 # G9Agent branding
 
-The public product name is **九格智能体** in Chinese and **G9Agent** in English and other interface languages. Native, Web and React startup screens use the same localized name beside the original fork logo, retaining continuous progress in light, dark and reduced-motion modes.
+The public product name is **九格智能体** in Chinese and **G9Agent** in English and other interface languages. The visual identity always pairs the blue ring with **九格智能体**. Language switches still localize window titles, prompts, menu labels, progress announcements and other interface text.
 
 ## Identity and assets
 
 The primary identity prompt is `src/context/prompt/productIdentity.ts`. Default prompts, custom task roles and built-in subagents retain that identity. Historical conversations, summaries and memories do not change the platform name. Model/provider answers use active runtime context and must not claim the platform developed the underlying model.
 
-Branding covers titles, login/onboarding, sidebar, settings, notifications, PWA installation, native windows/menus/tray, startup, terminal and runtime skills. React wordmarks use live text and follow interface language changes. Agent identity follows the active conversation language, including custom roles and built-in subagents. Internal API names and paths retain the ASCII namespace below for compatibility.
+Branding covers titles, login/onboarding, sidebar, settings, notifications, PWA installation, native windows/menus/tray, startup, terminal and runtime skills. Agent identity follows the active conversation language, including custom roles and built-in subagents. Internal API names and paths retain the ASCII namespace below for compatibility.
 
-The preserved source is `ui/public/logo-256.png` (SHA-256 `36c58fcbe68e6c7231358bed117acacbe37e5e76da791dd60c577ac93ed27a4b`). `node scripts/rebuild-brand-assets.mjs` derives Web, PWA, favicon, memory and desktop icons and an English image lockup without replacing the source artwork. The shared native icon builder supplies all ICO and ICNS sizes. Generated runtime images are ordinary Git blobs; normal builds require neither font rendering nor Git LFS. The generator does not overwrite the preserved root README artwork in `assets/`.
+The vector master is [logo.svg](../ui/public/logo.svg). The shared [lettering](../apps/desktop/src/brand.ts) uses SVG paths so the sidebar, startup pages and README do not depend on local fonts. Light surfaces use navy lettering and dark surfaces use white. Keep the same blue ring on both.
+
+Run `node scripts/rebuild-brand-assets.mjs` to regenerate the compact light and dark README banners, application icons, notification images and Web assets. Check in the generated assets with the vector changes. Windows uses the unframed ring for the executable, taskbar, tray and NSIS installer. The desktop shortcut references `resources/icons/desktop.ico` with a light rounded tile. Both application and desktop ICOs contain ten bitmap sizes from 16 to 256 pixels. Upgrades migrate the previous default desktop shortcut icon without recreating removed links or overwriting custom icons.
 
 The browser favicon uses `ui/public/g9agent-icon-128.png`, generated from the same source as the PWA 128px icon. `node scripts/check-branding.mjs` verifies their hashes, the source logo, namespace policy and release configuration.
 

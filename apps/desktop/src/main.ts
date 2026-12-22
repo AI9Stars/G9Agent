@@ -720,6 +720,16 @@ async function createOrShowWindow(): Promise<void> {
     },
   });
 
+  // Give Explorer the standalone ring before the first show. The desktop
+  // shortcut uses a different tile and the former EXE path may still be cached.
+  if (process.platform === "win32" && icon && app.isPackaged &&
+      !process.env.PORTABLE_EXECUTABLE_FILE && !process.env.PORTABLE_EXECUTABLE_DIR) {
+    mainWindow.setAppDetails({
+      appId: APP_ID, appIconPath: icon, appIconIndex: 0,
+      relaunchCommand: `"${process.execPath}"`, relaunchDisplayName: app.getName(),
+    });
+  }
+
   const recoveryWindow = mainWindow;
   windowState.track(recoveryWindow);
   notifications.foreground(); // Clear stale OS badges when creating the main window.

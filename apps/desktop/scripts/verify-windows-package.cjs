@@ -18,6 +18,11 @@ assert.equal(fs.realpathSync(process.execPath), fs.realpathSync(path.join(resour
 assert.ok(fs.statSync(path.join(resources, 'app.asar')).size > 0);
 const visualElements = fs.readFileSync(path.join(appRoot, 'G9Agent.VisualElementsManifest.xml'), 'utf8');
 assert.match(visualElements, /BackgroundColor="#0B2353"/);
+for (const name of ['icon.ico', 'desktop.ico', 'installer-icon.ico']) {
+  const ico = fs.readFileSync(path.join(resources, 'icons', name));
+  assert.equal(ico.readUInt16LE(2), 1, name);
+  assert.equal(ico.readUInt16LE(4), name === 'installer-icon.ico' ? 9 : 10, name);
+}
 const icon = fs.readFileSync(path.join(resources, 'icons/icon.png'));
 assert.ok(icon.length > 0);
 const iconHash = createHash('sha256').update(icon).digest('hex').slice(0, 16);

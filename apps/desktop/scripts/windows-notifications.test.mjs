@@ -31,6 +31,9 @@ test('packaged EXE identity registers the PNG asset, stable activator and shortc
     new Function('module', 'exports', 'require', 'process', '__dirname', compiled)(module, module.exports, mockedRequire, { ...process, env: { SystemRoot: process.env.SystemRoot }, execPath: path.join(root, 'G9Agent.exe'), resourcesPath: resources }, root);
     await module.exports.registerWindowsNotifications('test.g9agent');
     assert.deepEqual(registry.get('IconUri'), { type: 'REG_EXPAND_SZ', value: png });
+    assert.equal(shortcut[2].icon, path.join(root, 'G9Agent.exe'));
+    const shellIcon = path.join(resources, 'icons', 'icon.ico');
+    fs.copyFileSync(new URL('../resources/icons/icon.ico', import.meta.url), shellIcon);
     // Simulate two versions installed into the same path, retaining the old PNG.
     for (const file of ['icon.png', 'icon-mac.png']) {
       fs.copyFileSync(new URL(`../resources/icons/${file}`, import.meta.url), png);
@@ -42,7 +45,7 @@ test('packaged EXE identity registers the PNG asset, stable activator and shortc
     }
     assert.equal(registry.get('CustomActivator').value, module.exports.TOAST_ACTIVATOR_CLSID);
     assert.equal(shortcut[2].appUserModelId, 'test.g9agent');
-    assert.equal(shortcut[2].icon, path.join(root, 'G9Agent.exe'));
+    assert.equal(shortcut[2].icon, shellIcon);
     fs.unlinkSync(path.join(resources, 'icons/icon.png'));
     await assert.rejects(module.exports.registerWindowsNotifications('test.g9agent'), /icon is missing/);
   } finally { fs.rmSync(root, { recursive: true, force: true }); }

@@ -1,8 +1,8 @@
 /**
- * Rebuild desktop and installer icons from the preserved G9Agent artwork.
+ * Rebuild desktop and installer icons from the G9Agent artwork.
  *
  * icon.ico        – full multi-res ICO (256..16) for app exe (rcedit)
- * installer-icon.ico – compact ICO (48/32/16 BMP only) for NSIS installer
+ * installer-icon.ico – multi-res ICO (128..16 BMP only) for NSIS installer
  * icon-mac.png    – Dock and dialog artwork matching the macOS ICNS
  * icon.png        – 1024x1024 PNG for Windows tiles and general use
  * linux/          – standard PNG sizes installed into the Linux hicolor theme
@@ -26,8 +26,8 @@ const SOURCE = join(ICONS_DIR, "icon-source.png");
 
 const ICO_SIZES = [256, 128, 96, 64, 48, 40, 32, 24, 20, 16];
 
-async function makeIcon(size) {
-  const buf = await sharp(SOURCE)
+async function makeIcon(size, source = SOURCE) {
+  const buf = await sharp(source)
     .resize(size, size, {
       fit: "cover",
       kernel: sharp.kernel.lanczos3,
@@ -155,12 +155,27 @@ async function main() {
   writeFileSync(icoPath, icoBuf);
   console.log(`Wrote ${icoPath} (${icoBuf.length} bytes)`);
 
-  // Write compact installer-icon.ico (48/32/16 only, for NSIS installer)
-  const installerEntries = icoEntries.filter((e) => [48, 32, 16].includes(e.size));
+  // Include actual high-DPI Explorer sizes while keeping NSIS entries BMP-only.
+  const installerEntries = icoEntries.filter((e) => e.size <= 128);
   const installerIcoPath = join(ICONS_DIR, "installer-icon.ico");
   const installerIcoBuf = buildIco(installerEntries);
   writeFileSync(installerIcoPath, installerIcoBuf);
   console.log(`Wrote ${installerIcoPath} (${installerIcoBuf.length} bytes)`);
+
+  // Only the desktop shortcut gets the light tile. The executable, taskbar
+  // and tray use the unframed ring to keep small icons legible.
+  const plate = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024">
+    <defs><linearGradient id="plate" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#e6efff"/></linearGradient></defs>
+    <rect x="12" y="12" width="1000" height="1000" rx="226" fill="url(#plate)" stroke="#dbe6fb" stroke-width="9"/>
+  </svg>`);
+  const face = await sharp(SOURCE).resize(734).png().toBuffer();
+  const desktop = await sharp(plate).composite([{ input: face, gravity: 'center' }]).png().toBuffer();
+  const desktopEntries = [];
+  for (const size of ICO_SIZES) {
+    const { rgba } = await makeIcon(size, desktop);
+    desktopEntries.push({ size, data: rgbaToBmpIcoEntry(rgba, size) });
+  }
+  writeFileSync(join(ICONS_DIR, "desktop.ico"), buildIco(desktopEntries));
 
   // Keep the complete canonical canvas at high DPI; never add a white plate.
   const png = await sharp(SOURCE).resize(1024, 1024).png().toBuffer();

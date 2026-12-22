@@ -256,6 +256,21 @@ internal static class InstallPayload
         }
     }
 
+    // The 32-bit NSIS shell can resolve a native Program Files link under
+    // Program Files (x86). Inspect it in this AnyCPU process instead.
+    static void UpgradeShortcut(string file, string executable)
+    {
+        string icon = Path.Combine(Path.GetDirectoryName(executable), "resources", "icons", "desktop.ico");
+        if (!File.Exists(file) || !File.Exists(icon)) return;
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+        dynamic link = shell.CreateShortcut(file);
+        string target = link.TargetPath, location = link.IconLocation;
+        if (!String.Equals(target, executable, StringComparison.OrdinalIgnoreCase) ||
+            !String.Equals(Regex.Replace(location, @",\s*0$", ""), executable, StringComparison.OrdinalIgnoreCase)) return;
+        link.IconLocation = icon + ",0";
+        link.Save();
+    }
+
     static int Main(string[] args)
     {
         string stage = null;
@@ -265,6 +280,11 @@ internal static class InstallPayload
         bool commitOnly = false;
         try
         {
+            if (args.Length == 3 && args[0] == "--upgrade-shortcut")
+            {
+                UpgradeShortcut(args[1], args[2]);
+                return 0;
+            }
             commitOnly = args.Length == 4 && args[0] == "--commit";
             bool discard = args.Length == 2 && args[0] == "--discard";
             bool prepareOnly = args.Length == 6;

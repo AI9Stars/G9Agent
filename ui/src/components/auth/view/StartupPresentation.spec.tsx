@@ -3,31 +3,31 @@ import { I18nextProvider } from 'react-i18next';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createTestI18n } from '../../../i18n/testInstance';
-import AuthLoadingScreen from './AuthLoadingScreen';
-import StartupErrorPanel from './StartupErrorPanel';
-import StartupReady from './StartupReady';
 import { startupVisualProgress } from '../../../../../apps/desktop/src/startupPresentation';
 import { renderLoadingHtml } from '../../../../../apps/desktop/src/appearance';
 import { releaseStartupShell } from '../startupShell';
+import AuthLoadingScreen from './AuthLoadingScreen';
+import StartupErrorPanel from './StartupErrorPanel';
+import StartupReady from './StartupReady';
 
 afterEach(() => { cleanup(); document.getElementById('root')?.remove(); releaseStartupShell(); vi.useRealTimers(); vi.restoreAllMocks(); delete window.g9agentDesktop; delete window.__g9agentStartupState; });
 
-it.each([['en', 'G9Agent'], ['zh-CN', '九格智能体']])('localizes native, pre-React and React startup names in %s', async (language, name) => {
+it.each([['en', 'G9Agent'], ['zh-CN', '九格智能体']])('keeps Chinese artwork and localizes startup titles and controls in %s', async (language, name) => {
   const html = renderLoadingHtml({ language: language as 'en' | 'zh-CN', themeMode: 'light' });
   expect(html).toContain(`<title>${name}</title>`);
-  expect(html).toContain(`<span>${name}</span></h1>`);
+  expect(html).toContain('<title>九格智能体</title><path');
   localStorage.setItem('userLanguage', language);
   const shell = document.createElement('div'); shell.id = 'g9agent-startup-shell';
   shell.innerHTML = renderLoadingHtml({ language: 'en', themeMode: 'light' }, true).match(/<body[^>]*>([\s\S]*?)<\/body>/)![1];
   document.body.append(shell);
   try {
     for (const script of shell.querySelectorAll('script')) new Function('window', 'document', 'navigator', 'localStorage', script.textContent!)(window, document, navigator, localStorage);
-    expect(document.querySelector('.pd-startup-brand')?.textContent).toBe(name);
+    expect(document.querySelector('.pd-startup-brand')?.textContent).toBe('九格智能体');
     expect(screen.getByRole('progressbar', { name })).toBeTruthy();
     releaseStartupShell();
     const i18n = await createTestI18n(language);
     render(<I18nextProvider i18n={i18n}><AuthLoadingScreen /></I18nextProvider>);
-    expect(document.querySelector('.pd-startup-brand')?.textContent).toBe(name);
+    expect(document.querySelector('.pd-startup-brand')?.textContent).toBe('九格智能体');
     expect(screen.getByRole('progressbar', { name })).toBeTruthy();
   } finally { localStorage.clear(); }
 });

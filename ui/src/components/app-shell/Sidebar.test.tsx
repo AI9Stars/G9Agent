@@ -96,7 +96,7 @@ describe('Sidebar layout', () => {
     expect(sidebar.classList.contains('compact')).toBe(true);
     expect(sidebar.closest<HTMLElement>('.app-shell')!.style.gridTemplateColumns).toBe('76px 1px minmax(0, 1fr)');
     expect(screen.getByTestId('task-compact-state').textContent).toBe('true');
-    expect(screen.queryByRole('img', { name: 'G9Agent' })).toBeNull();
+    expect(screen.queryByRole('img', { name: '九格智能体' })).toBeNull();
     rerender(<Sidebar {...props} activeTab="chat" />);
     expect(sidebar.style.width).toBe('76px');
     expect(sidebar.classList.contains('compact')).toBe(true);
@@ -124,7 +124,7 @@ describe('Sidebar layout', () => {
     expect(sidebar.classList.contains('compact')).toBe(false);
     expect(screen.getByTestId('task-compact-state').textContent).toBe('false');
     expect(sidebar.closest<HTMLElement>('.app-shell')!.style.gridTemplateColumns).toBe('300px 1px minmax(0, 1fr)');
-    expect(screen.getByRole('img', { name: 'G9Agent' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '九格智能体' })).toBeTruthy();
   });
 
   it('keeps the full task list layout in the mobile overlay even with a compact desktop preference', () => {
@@ -151,12 +151,12 @@ describe('Sidebar layout', () => {
   it('shows brand text, quick actions, projects and conversations together', () => {
     renderSidebar(null);
 
-    const brand = screen.getByRole('img', { name: 'G9Agent' });
+    const brand = screen.getByRole('img', { name: '九格智能体' });
     const brandSources = Array.from(brand.querySelectorAll('img')).map((image) =>
       image.getAttribute('src'),
     );
     expect(brandSources).toEqual(['/logo-256.png']);
-    expect(brand.textContent).toBe('G9Agent');
+    expect(brand.textContent).toBe('九格智能体');
     expect(screen.getByRole('navigation', { name: /Quick actions|Primary actions/ })).toBeTruthy();
     expect(screen.getByText(/New conversation|新对话/)).toBeTruthy();
     expect(screen.getByRole('button', { name: /Start a new conversation in Sample project|在 Sample project 中新建对话/ })).toBeTruthy();
@@ -181,11 +181,11 @@ describe('Sidebar layout', () => {
     localStorage.setItem('sidebar-v2-width', '76');
     renderSidebar(null);
 
-    expect(screen.queryByRole('img', { name: 'G9Agent' })).toBeNull();
+    expect(screen.queryByRole('img', { name: '九格智能体' })).toBeNull();
     const expand = screen.getByRole('button', { name: /Expand project sidebar|展开项目侧栏/ });
     expect(expand.querySelector('img')).toBeNull();
     fireEvent.click(expand);
-    expect(screen.getByRole('img', { name: 'G9Agent' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '九格智能体' })).toBeTruthy();
   });
 
   it.each([

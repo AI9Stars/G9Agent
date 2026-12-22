@@ -23,7 +23,7 @@ The tool rewrites tracked UTF-8 text and filenames, retaining binary bytes. The 
 
 ## Fork contracts
 
-- Display **九格智能体** in Chinese and **G9Agent** in English. Agent identity follows the conversation language. Preserve the original fork logo and derive runtime icons from it; preserve root README content and its existing media.
+- Display **九格智能体** in Chinese and **G9Agent** in English. Agent identity follows the conversation language. Keep the blue ring and the Chinese wordmark **九格智能体** in every locale. Preserve the branded README banners and existing media.
 - Use `g9agent`, `@g9agent/config`, `G9AGENT_*`, and legal `G9Agent`/`g9agent` code identifiers. Programs, installer names and default directories use ASCII. See [branding](g9agent-branding.md) for data paths.
 - Keep the identity block in default and custom prompts and built-in subagents. Preserve the current upstream tool, context, permission and delegation instructions. Identity does not change the active model/provider description.
 - Keep only the four Windows workflows. PRs run regressions and native x64/ARM64 packaging; the manual Windows Release entry point is the only publisher. Preserve Shanghai-date versions, bounded retries and unsigned packaging with checksum verification.

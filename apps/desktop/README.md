@@ -26,7 +26,7 @@ Settings > Advanced shows Git beside Python, including the executing host's sour
 - [applicationMenu.ts](src/applicationMenu.ts): native commands and shortcuts.
 - [updates.ts](src/updates.ts), [JsonReleaseProvider.ts](src/JsonReleaseProvider.ts) and [updateDownload.ts](src/updateDownload.ts): pinned release identity, differential/full download recovery and transport control; see [release policy](../../docs/release.md#differential-downloads-and-recovery).
 - [build-runtime.mjs](scripts/build-runtime.mjs): runtime assembly; [installer documentation](resources/installer/README.md) explains transactional Windows payload replacement.
-- [rebuild-brand-assets.mjs](../../scripts/rebuild-brand-assets.mjs) regenerates the fork's platform icons and wordmarks from the preserved original logo.
+- [rebuild-brand-assets.mjs](../../scripts/rebuild-brand-assets.mjs) regenerates platform icons and README banners from the blue ring and Chinese lettering.
 - [computerUse.ts](src/computerUse.ts): built-in native Driver lifecycle. Settings > External integrations > Computer Use controls it; macOS permissions belong to G9Agent Computer Use, not the main app. See [MCP](../../src/mcp/README.md).
 
 Closing the window keeps background work running when a supported tray is available. Explicit Quit stops owned processes; updater failure must restore a working runtime. Do not terminate unrelated user processes.

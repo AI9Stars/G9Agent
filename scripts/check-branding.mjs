@@ -28,7 +28,15 @@ for (const filename of [app.build.executableName, app.build.artifactName, app.bu
   assert.match(filename, /^[\x20-\x7e]+$/, 'Generated application filenames must be ASCII');
 }
 const logoHash = file => createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-assert.equal(logoHash('ui/public/logo-256.png'), '36c58fcbe68e6c7231358bed117acacbe37e5e76da791dd60c577ac93ed27a4b', 'Preserve the original fork logo');
+const vector = fs.readFileSync('ui/public/logo.svg', 'utf8').replaceAll('\r\n', '\n');
+assert.equal(createHash('sha256').update(vector).digest('hex'), 'ff0d7ee231aedae66417432408b6e3fa015ccca1d83950ed0ecc5db7c9264e38', 'Check the canonical blue ring artwork');
+assert.equal(logoHash('ui/public/favicon.svg'), logoHash('ui/public/logo.svg'));
+for (const suffix of ['', '-dark']) {
+  const banner = 'assets/banner-compact' + suffix + '.svg';
+  const artwork = fs.readFileSync(banner, 'utf8');
+  assert.ok(artwork.includes('<title>九格智能体</title>') && !artwork.includes('<text'), 'README lettering must be outlined');
+  for (const readme of ['README.md', 'README.zh.md']) assert.ok(fs.readFileSync(readme, 'utf8').includes(banner));
+}
 assert.equal(logoHash('scripts/computer-use/icon.png'), logoHash('ui/public/logo-256.png'));
 assert.equal(logoHash('ui/public/g9agent-icon-128.png'), logoHash('ui/public/icons/icon-128x128.png'));
 assert.match(fs.readFileSync('ui/index.html', 'utf8'), /href="\/g9agent-icon-128\.png\?v=__G9AGENT_ICONS__"/);

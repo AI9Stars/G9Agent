@@ -23,12 +23,12 @@ test('startup UI translates controls without exposing technical details while lo
   assert.match(light, /prefers-color-scheme:\s*dark/);
 });
 
-test('native startup embeds the supplied logo with the localized single-line wordmark and ASCII log filename', () => {
+test('native startup embeds the supplied logo with the fixed Chinese wordmark and ASCII log filename', () => {
   const logo = fs.readFileSync(new URL('../../../ui/public/logo-256.png', import.meta.url)).toString('base64');
   const html = renderLoadingHtml({ language: 'en', themeMode: 'light' }, false, logo);
   assert.ok(html.includes(`src="data:image/png;base64,${logo}"`));
-  assert.match(html, /<span>G9Agent<\/span><\/h1>/);
-  assert.match(renderLoadingHtml({ language: "zh-CN", themeMode: "light" }, false, logo), /<span>九格智能体<\/span><\/h1>/);
+  assert.match(html, /<title>九格智能体<\/title><path/);
+  assert.match(renderLoadingHtml({ language: "zh-CN", themeMode: "light" }, false, logo), /<title>九格智能体<\/title><path/);
   assert.match(html, /justify-content:center/);
   assert.match(html, /white-space:nowrap/);
   assert.match(html, /a\.download='G9Agent-runtime\.log'/);

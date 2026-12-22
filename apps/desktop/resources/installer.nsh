@@ -135,7 +135,17 @@ FunctionEnd
   ${EndIf}
 !macroend
 
+; Upgrade only our old default icon. Retain arguments, AppUserModelID and
+; custom icons, and never recreate a shortcut that the user removed.
+!macro G9AgentUpgradeShortcut file
+  ${If} ${FileExists} "${file}"
+    nsExec::ExecToLog '"$PLUGINSDIR\install-payload.exe" --upgrade-shortcut "${file}" "$INSTDIR\${APP_EXECUTABLE_FILENAME}"'
+    Pop $R9
+  ${EndIf}
+!macroend
+
 !macro customInstall
+  !insertmacro G9AgentUpgradeShortcut "$DESKTOP\${PRODUCT_NAME}.lnk"
   !insertmacro G9AgentRefreshIcon "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   !insertmacro G9AgentRefreshIcon "$newStartMenuLink"
   !insertmacro G9AgentRefreshIcon "$DESKTOP\${PRODUCT_NAME}.lnk"
@@ -155,7 +165,7 @@ FunctionEnd
 !macroend
 
 !macro G9AgentDesktopShortcut directory
-  CreateShortCut "${directory}\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" 0 "" "" "${PRODUCT_NAME}"
+  CreateShortCut "${directory}\${PRODUCT_NAME}.lnk" "$INSTDIR\${APP_EXECUTABLE_FILENAME}" "" "$INSTDIR\resources\icons\desktop.ico" 0 "" "" "${PRODUCT_NAME}"
   ${IfNot} ${Errors}
     WinShell::SetLnkAUMI "${directory}\${PRODUCT_NAME}.lnk" "${APP_ID}"
   ${EndIf}

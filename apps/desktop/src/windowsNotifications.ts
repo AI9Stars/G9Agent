@@ -15,19 +15,20 @@ export async function registerWindowsNotifications(appId: string, displayName = 
   // must not overwrite an installed copy's shortcut/notification registration.
   if (process.env.PORTABLE_EXECUTABLE_FILE || process.env.PORTABLE_EXECUTABLE_DIR) return;
   // IconUri is an image asset, not an executable resource reference. The Start
-  // Menu shortcut can use an EXE icon, but Notification Center needs a PNG.
+  // Menu shortcut shares the taskbar ICO. Notification Center needs a PNG.
   const png = app.isPackaged
     ? path.join(process.resourcesPath, 'icons', 'icon.png')
     : path.join(__dirname, '..', 'resources', 'icons', 'icon.png');
   if (!fs.existsSync(png)) throw new Error('G9Agent notification icon is missing');
   const versioned = app.isPackaged && notificationIconPath(png);
   const iconPath = versioned && fs.existsSync(versioned) ? versioned : png;
+  const shellIcon = path.join(path.dirname(png), 'icon.ico');
   const programs = path.join(app.getPath('appData'), 'Microsoft', 'Windows', 'Start Menu', 'Programs');
   fs.mkdirSync(programs, { recursive: true });
   const shortcut = path.join(programs, `${displayName}.lnk`);
   if (!shell.writeShortcutLink(shortcut, 'create', {
     target: process.execPath, cwd: path.dirname(process.execPath),
-    description: displayName, icon: process.execPath, iconIndex: 0,
+    description: displayName, icon: fs.existsSync(shellIcon) ? shellIcon : process.execPath, iconIndex: 0,
     appUserModelId: appId, toastActivatorClsid: activatorClsid,
   })) throw new Error('Could not register the G9Agent notification shortcut');
   const registry = `HKCU\\Software\\Classes\\AppUserModelId\\${appId}`;

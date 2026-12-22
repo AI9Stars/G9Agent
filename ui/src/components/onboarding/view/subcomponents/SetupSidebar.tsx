@@ -14,7 +14,7 @@ export default function SetupSidebar({ currentStep }: SetupSidebarProps) {
     <aside className="setup-sidebar">
       <div>
         <div className="setup-icon" aria-hidden="true">
-          <img alt="" src={`/pilotdeck-icon-128.png?v=${import.meta.env.VITE_PILOTDECK_ICONS}`} />
+          <img alt="" src={`/g9agent-icon-128.png?v=${import.meta.env.VITE_G9AGENT_ICONS}`} />
         </div>
         <p className="sidebar-kicker">{t('sidebar.kicker')}</p>
         <h2>{t('sidebar.title')}</h2>

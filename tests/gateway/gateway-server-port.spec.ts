@@ -24,9 +24,9 @@ test('exposes the actual ephemeral port rather than the requested zero', async (
   try {
     assert.ok(server.port > 0);
     assert.equal(server.port, Number(new URL(server.url).port));
-    const health = await fetch(`${server.url}/health`, { headers: { 'x-pilotdeck-request-id': 'test-request' } });
+    const health = await fetch(`${server.url}/health`, { headers: { 'x-g9agent-request-id': 'test-request' } });
     assert.equal(health.status, 200);
-    assert.deepEqual([...health.headers.keys()].filter(name => name.startsWith('x-pilotdeck-')), []);
+    assert.deepEqual([...health.headers.keys()].filter(name => name.startsWith('x-g9agent-')), []);
   } finally { await server.close(); }
 });
 

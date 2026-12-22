@@ -6,27 +6,32 @@ import { buildSystemNotification, buildTaskReminderNotification } from '../share
 
 const source = readFileSync(new URL('../public/sw.js', import.meta.url), 'utf8');
 
-it('retires previous PilotDeck icon caches without evicting other apps on the origin', async () => {
+it('retires previous G9Agent icon caches without evicting other apps on the origin', async () => {
   const handlers = {};
+  const addAll = vi.fn(async () => {});
   const caches = {
-    keys: async () => ['pilotdeck-v3', 'pilotdeck-v4-old', 'pilotdeck-v4-new', 'another-app'],
+    open: async () => ({ addAll }),
+    keys: async () => ['g9agent-v3', 'g9agent-v4-old', 'g9agent-v4-new', 'another-app'],
     delete: vi.fn(async () => true),
   };
-  vm.runInNewContext(source.replaceAll('__PILOTDECK_ICONS__', 'new'), {
+  vm.runInNewContext(source.replaceAll('__G9AGENT_ICONS__', 'new'), {
     caches,
-    self: { addEventListener: (name, fn) => { handlers[name] = fn; }, clients: { claim() {} }, navigator: {} },
+    self: { skipWaiting() {}, addEventListener: (name, fn) => { handlers[name] = fn; }, clients: { claim() {} }, navigator: {} },
   });
   let pending;
+  handlers.install({ waitUntil: promise => { pending = promise; } });
+  await pending;
+  expect(addAll).toHaveBeenCalledWith(['/manifest.json?v=new', '/manifest.zh-CN.json?v=new']);
   handlers.activate({ waitUntil: promise => { pending = promise; } });
   await pending;
-  expect(caches.delete.mock.calls).toEqual([['pilotdeck-v3'], ['pilotdeck-v4-old']]);
+  expect(caches.delete.mock.calls).toEqual([['g9agent-v3'], ['g9agent-v4-old']]);
 });
 
 // Only the IndexedDB request/transaction surface is faked. Execute the actual
 // worker and retain structured-cloned storage when replacing its JS context.
 function worker(database = {}, surfaces = { shown: [], forwarded: [], badge: 0, visible: false }) {
   const handlers = {};
-  const client = { url: 'https://pilotdeck.example.test/', focus: async () => {}, postMessage(message, ports) {
+  const client = { url: 'https://g9agent.example.test/', focus: async () => {}, postMessage(message, ports) {
     if (message.type === 'notification:context') ports[0].postMessage({ viewed: surfaces.visible });
     else surfaces.forwarded.push(message);
   } };
@@ -63,7 +68,7 @@ function worker(database = {}, surfaces = { shown: [], forwarded: [], badge: 0, 
       return request;
     } },
     self: {
-      location: { origin: 'https://pilotdeck.example.test' },
+      location: { origin: 'https://g9agent.example.test' },
       addEventListener: (name, handler) => { handlers[name] = handler; },
       clients: { matchAll: async () => surfaces.noClients ? [] : [client] },
       navigator: { setAppBadge: async count => { surfaces.badge = count; }, clearAppBadge: async () => { surfaces.badge = 0; } },

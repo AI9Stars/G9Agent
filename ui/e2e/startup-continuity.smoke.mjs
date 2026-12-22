@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const dist = path.join(root, 'ui/dist');
 const artifacts = path.join(root, 'artifacts/startup-continuity');
+const embeddedLogo = 'data:image/png;base64,' + await fs.readFile(path.join(dist, 'logo-256.png'), 'base64');
 await fs.mkdir(artifacts, { recursive: true });
 const types = { '.js': 'application/javascript', '.css': 'text/css', '.html': 'text/html', '.json': 'application/json', '.svg': 'image/svg+xml' };
 const server = createServer(async (req, res) => {
@@ -26,23 +27,24 @@ const url = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
   browser = await chromium.launch({ channel: 'chrome', headless: true });
-  for (const [name, desktop, dark, reduced] of [
+  for (const [name, desktop, dark, reduced, language = 'en'] of [
     ['desktop-light', true, false, false], ['desktop-dark', true, true, false],
     ['web-light', false, false, false], ['web-dark', false, true, false],
     ['desktop-reduced-motion', true, false, true],
+    ['desktop-zh-CN', true, false, false, 'zh-CN'], ['web-zh-CN', false, false, false, 'zh-CN'],
   ]) {
     const context = await browser.newContext({ colorScheme: dark ? 'dark' : 'light', reducedMotion: reduced ? 'reduce' : 'no-preference', serviceWorkers: 'block' });
     try {
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', error => errors.push(error.message));
-      await page.addInitScript(({ desktop, dark }) => {
+      await page.addInitScript(({ desktop, dark, language }) => {
         localStorage.setItem('themeMode', dark ? 'dark' : 'light');
-        localStorage.setItem('userLanguage', 'en');
+        localStorage.setItem('userLanguage', language);
         const runtimeStartedAt = Date.now() - 6000;
         const phaseStartedAt = Date.now() - 1000;
-        if (desktop) window.pilotdeckDesktop = {
-          getAppearance: () => ({ language: 'en', themeMode: dark ? 'dark' : 'light' }),
+        if (desktop) window.g9agentDesktop = {
+          getAppearance: () => ({ language, themeMode: dark ? 'dark' : 'light' }),
           getRuntimeStatus: () => ({ phase: 'ready', progress: 96, startedAt: runtimeStartedAt, phaseStartedAt }),
           onRuntimeStatus: () => () => {},
         };
@@ -65,11 +67,12 @@ try {
           requestAnimationFrame(sample);
         };
         requestAnimationFrame(sample);
-      }, { desktop, dark });
+      }, { desktop, dark, language });
       await page.route('**/api/**', async route => {
         const pathname = new URL(route.request().url()).pathname;
         let body = {};
         if (pathname === '/api/auth/status') body = { authDisabled: true };
+        else if (pathname === '/api/settings/permissions') body = { success: true, permissions: { skipPermissions: false, allowedTools: [], askTools: [], disallowedTools: [] } };
         else if (pathname.includes('onboarding-status')) {
           await new Promise(resolve => setTimeout(resolve, 300));
           body = { configuration: { state: 'ready', modelRef: 'fixture/model', revision: '' }, gateway: { state: 'ready' } };
@@ -82,18 +85,28 @@ try {
       });
       await page.routeWebSocket('**/ws**', socket => socket.onMessage(() => {}));
       // Hold the application chunk so we can inspect the pre-React HTML too.
-      let releaseApp, activeLogo;
+      let releaseApp;
       const appGate = new Promise(resolve => { releaseApp = resolve; });
       await page.route(/\/assets\/App-[^/]+\.js$/, async route => { await appGate; await route.continue(); });
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded' });
         await expect(page.locator('#startup')).toBeVisible();
+        const icon = await page.locator('link[rel="icon"][type="image/png"]').getAttribute('href');
+        const revision = new URL(icon, url).search;
+        expect(revision).toMatch(/^\?v=[a-f0-9]{16}$/);
+        const manifest = language === 'zh-CN' ? '/manifest.zh-CN.json' : '/manifest.json';
+        await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', manifest + revision);
+        const brand = page.locator('.pd-startup-brand');
+        await expect(brand).toHaveText('九格智能体');
+        await expect(brand).toHaveCSS('display', 'flex');
+        await expect(brand).toHaveCSS('justify-content', 'center');
+        await expect(brand).toHaveCSS('white-space', 'nowrap');
+        await expect(brand.locator('img:visible')).toHaveJSProperty('naturalWidth', 256);
+        expect(await brand.locator('img').getAttribute('src') === embeddedLogo, 'startup embeds the same logo served in the sidebar').toBe(true);
+        const mark = await brand.locator('img').boundingBox(), wordmark = await brand.locator('span').boundingBox();
+        expect(Math.abs(mark.y + mark.height / 2 - wordmark.y - wordmark.height / 2)).toBeLessThanOrEqual(1);
+        expect(Math.abs((mark.x + wordmark.x + wordmark.width) / 2 - (await page.viewportSize()).width / 2)).toBeLessThanOrEqual(1);
         const expected = dark ? 'rgb(35, 37, 43)' : 'rgb(255, 255, 255)';
-        const headingLogo = page.locator('#startup .pd-startup-brand img:visible');
-        await expect(headingLogo).toHaveCount(1);
-        await expect(headingLogo).toHaveJSProperty('naturalWidth', 844);
-        activeLogo = await headingLogo.getAttribute('src');
-        expect(decodeURIComponent(activeLogo)).toContain(dark ? 'fill="#FFFBEB" fill-rule' : 'fill="#0B2353" fill-rule');
         await expect(page.locator('#startup')).toHaveCSS('background-color', expected);
         if (desktop) expect(await page.locator('#bar').evaluate(bar => bar.getBoundingClientRect().width / bar.parentElement.getBoundingClientRect().width * 100)).toBeGreaterThanOrEqual(96);
         await page.screenshot({ path: path.join(artifacts, `${name}-before-react.png`) });
@@ -112,18 +125,20 @@ try {
           expect(Math.abs(after.y - before.y), 'caption appearance must preserve the progress bar Y position').toBeLessThanOrEqual(.25);
         }
       } finally { releaseApp(); }
-      await expect(page.getByRole('button', { name: 'Settings', exact: true })).toBeVisible({ timeout: 30000 });
+      await expect(page.getByRole('button', { name: language === 'zh-CN' ? '设置' : 'Settings', exact: true })).toBeVisible({ timeout: 30000 });
       await expect(page.locator('.pd-startup-screen')).toHaveCount(0);
-      const sidebarLogo = page.locator('.sidebar-brand-row .brand-wordmark img:visible');
-      await expect(sidebarLogo).toHaveCount(1);
-      await expect(sidebarLogo).toHaveJSProperty('naturalWidth', 844);
-      expect(await sidebarLogo.getAttribute('src'), 'startup and sidebar must share the same artwork').toBe(activeLogo);
-      expect(await sidebarLogo.evaluate(img => {
-        const frame = img.parentElement.getBoundingClientRect();
-        const art = img.getBoundingClientRect();
-        return Math.abs(art.left - frame.left) < 1 && Math.abs(art.width - frame.width) < 1 &&
-          Math.abs(art.height - frame.height) < 1 && art.width >= 140;
-      }), 'the full horizontal logo must fit without cropping Pico').toBe(true);
+      const sidebarBrand = page.locator('.sidebar-brand-row .brand-wordmark');
+      await expect(sidebarBrand).toHaveText('九格智能体');
+      const sidebarLogo = sidebarBrand.locator('img:visible');
+      await expect(sidebarLogo).toHaveJSProperty('naturalWidth', 256);
+      await expect(sidebarLogo).toHaveAttribute('src', '/logo-256.png');
+      expect(await sidebarBrand.evaluate(brand => {
+        const frame = brand.getBoundingClientRect();
+        const art = brand.querySelector('img').getBoundingClientRect();
+        const text = brand.querySelector('span').getBoundingClientRect();
+        return art.width >= 24 && art.left >= frame.left - 1 && art.right < text.left &&
+          text.right <= frame.right + 1 && Math.abs((art.top + art.bottom - text.top - text.bottom) / 2) <= 1;
+      }), 'the full sidebar logo and Chinese lettering must fit on one line').toBe(true);
       const samples = await page.evaluate(() => window.startupSamples);
       expect(samples.length).toBeGreaterThan(1);
       for (let i = 0; i < samples.length; i++) {

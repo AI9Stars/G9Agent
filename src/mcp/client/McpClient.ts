@@ -21,8 +21,8 @@
  *   Cache is invalidated on reconnect.
  *
  * Errors raised by `callTool` / `listTools` always carry one of the
- * PilotDeck-style `mcp_*` error codes via the `code` field on the thrown
- * error, so the caller can map them back to `PilotDeckToolErrorCode`.
+ * G9Agent-style `mcp_*` error codes via the `code` field on the thrown
+ * error, so the caller can map them back to `G9AgentToolErrorCode`.
  */
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -40,25 +40,25 @@ import { networkFetch } from "../../network/fetch.js";
 import { awaitWithAbort } from "../../runtime/abort.js";
 import { toolContractFingerprint } from "../runtime/toolContract.js";
 import type {
-  PilotDeckMcpServerSpec,
-  PilotDeckMcpStatus,
-  PilotDeckMcpToolSpec,
+  G9AgentMcpServerSpec,
+  G9AgentMcpStatus,
+  G9AgentMcpToolSpec,
 } from "../protocol/types.js";
 
 const DEFAULT_CALL_TIMEOUT_MS = parseInt(
-  process.env.PILOTDECK_MCP_TOOL_TIMEOUT_MS ?? "60000",
+  process.env.G9AGENT_MCP_TOOL_TIMEOUT_MS ?? "60000",
   10,
 );
 const LIST_TOOLS_CACHE_TTL_MS = 5 * 60 * 1000;
 
 export type McpClientOptions = {
   /** Resolve the environment immediately before launching a local server. */
-  resolveStdioEnv?: (spec: Extract<PilotDeckMcpServerSpec, { transport: "stdio" }>) => Promise<Record<string, string> | undefined>;
+  resolveStdioEnv?: (spec: Extract<G9AgentMcpServerSpec, { transport: "stdio" }>) => Promise<Record<string, string> | undefined>;
   callTimeoutMs?: number;
   /** Connect handshake timeout. Default 10s. */
   handshakeTimeoutMs?: number;
   /** Optional override for testing — supply a pre-built Transport instance. */
-  transportFactory?: (spec: PilotDeckMcpServerSpec) => Transport;
+  transportFactory?: (spec: G9AgentMcpServerSpec) => Transport;
   /** Optional fetch override for testing streamable HTTP transports. */
   fetch?: typeof fetch;
 };
@@ -82,16 +82,16 @@ export class McpClientError extends Error {
 
 type ListToolsCache = {
   expiresAt: number;
-  tools: PilotDeckMcpToolSpec[];
+  tools: G9AgentMcpToolSpec[];
 };
 
 export class McpClient {
   private client: Client | null = null;
   private connectingClient: Client | null = null;
   private transport: Transport | null = null;
-  private status: PilotDeckMcpStatus = "idle";
+  private status: G9AgentMcpStatus = "idle";
   private listToolsCache: ListToolsCache | null = null;
-  private listToolsInFlight?: Promise<PilotDeckMcpToolSpec[]>;
+  private listToolsInFlight?: Promise<G9AgentMcpToolSpec[]>;
   private catalogVersion = 0;
   private closeVersion = 0;
   private serverInstructions = "";
@@ -100,11 +100,11 @@ export class McpClient {
   private perSessionDir: string | null = null;
 
   constructor(
-    public readonly spec: PilotDeckMcpServerSpec,
+    public readonly spec: G9AgentMcpServerSpec,
     private readonly options: McpClientOptions = {},
   ) {}
 
-  getStatus(): PilotDeckMcpStatus {
+  getStatus(): G9AgentMcpStatus {
     return this.status;
   }
 
@@ -139,7 +139,7 @@ export class McpClient {
     const transport = this.buildTransport(env);
     const ownedDirectory = this.perSessionDir;
     const client = new Client(
-      { name: "pilotdeck", version: "0.1.0" },
+      { name: "g9agent", version: "0.1.0" },
       { capabilities: { elicitation: {} } },
     );
     client.setNotificationHandler(ToolListChangedNotificationSchema, () => {
@@ -197,7 +197,7 @@ export class McpClient {
     if (this.spec.transport === "stdio") {
       let args = this.spec.args;
       if (this.spec.perSession) {
-        const dir = mkdtempSync(join(tmpdir(), `pilotdeck-mcp-${this.spec.id}-`));
+        const dir = mkdtempSync(join(tmpdir(), `g9agent-mcp-${this.spec.id}-`));
         this.perSessionDir = dir;
         args = [...(args ?? []), `--user-data-dir=${dir}`];
       }
@@ -228,7 +228,7 @@ export class McpClient {
         },
       });
     }
-    const fallback = this.spec as PilotDeckMcpServerSpec;
+    const fallback = this.spec as G9AgentMcpServerSpec;
     throw new McpClientError(
       `Unsupported transport: ${(fallback as { transport: string }).transport}`,
       "mcp_unsupported_transport",
@@ -236,13 +236,13 @@ export class McpClient {
     );
   }
 
-  cachedTools(): PilotDeckMcpToolSpec[] | undefined {
+  cachedTools(): G9AgentMcpToolSpec[] | undefined {
     const cached = this.listToolsCache;
     if (cached && cached.expiresAt > Date.now()) return structuredClone(cached.tools);
   }
 
   /** M6 — LRU-cached tools/list. */
-  async listTools(options: { signal?: AbortSignal } = {}): Promise<PilotDeckMcpToolSpec[]> {
+  async listTools(options: { signal?: AbortSignal } = {}): Promise<G9AgentMcpToolSpec[]> {
     options.signal?.throwIfAborted();
     const cached = this.cachedTools();
     if (cached) return cached;
@@ -259,13 +259,13 @@ export class McpClient {
     this.listToolsCache = null;
   }
 
-  private async refreshToolCatalog(): Promise<PilotDeckMcpToolSpec[]> {
+  private async refreshToolCatalog(): Promise<G9AgentMcpToolSpec[]> {
     const closeVersion = this.closeVersion;
     while (true) {
       if (closeVersion !== this.closeVersion) throw new McpClientError("MCP client closed during tool discovery", "mcp_call_failed", this.spec.id);
       await this.start();
       const version = this.catalogVersion;
-      const tools: PilotDeckMcpToolSpec[] = [];
+      const tools: G9AgentMcpToolSpec[] = [];
       const cursors = new Set<string>();
       let cursor: string | undefined;
       do {
@@ -291,7 +291,7 @@ export class McpClient {
     options: { signal?: AbortSignal; timeoutMs?: number; expectedContract?: string } = {},
   ): Promise<{ content: unknown; structuredContent?: unknown; isError?: boolean }> {
     options.signal?.throwIfAborted();
-    let tools: PilotDeckMcpToolSpec[];
+    let tools: G9AgentMcpToolSpec[];
     let version: number;
     do {
       version = this.catalogVersion;
@@ -302,14 +302,14 @@ export class McpClient {
       throw new McpClientError("Client not connected", "mcp_handshake_failed", this.spec.id);
     }
     const timeoutMs = options.timeoutMs ?? this.options.callTimeoutMs ?? this.spec.callTimeoutMs ?? DEFAULT_CALL_TIMEOUT_MS;
-    const matchesContract = (catalog: PilotDeckMcpToolSpec[]) => {
+    const matchesContract = (catalog: G9AgentMcpToolSpec[]) => {
       if (!options.expectedContract) return true;
       const current = catalog.find(tool => tool.toolName === toolName);
       return current !== undefined && toolContractFingerprint(current) === options.expectedContract;
     };
     if (!matchesContract(tools)) throw new McpClientError(
       "MCP tool catalog changed before dispatch. Retry using the refreshed tool schema and permissions.", "mcp_catalog_changed", this.spec.id);
-    const advertisedReplay = (tools: PilotDeckMcpToolSpec[]) => {
+    const advertisedReplay = (tools: G9AgentMcpToolSpec[]) => {
       const annotations = tools.find(tool => tool.toolName === toolName)?.annotations;
       return annotations?.readOnlyHint === true || annotations?.idempotentHint === true;
     };
@@ -459,12 +459,12 @@ export class McpClient {
     removeSessionDirectory(directory);
   }
 
-  private toToolSpec(raw: unknown): PilotDeckMcpToolSpec {
+  private toToolSpec(raw: unknown): G9AgentMcpToolSpec {
     const sanitized = recursivelySanitizeUnicode(raw) as {
       name: string;
       description?: string;
       inputSchema?: unknown;
-      annotations?: PilotDeckMcpToolSpec["annotations"];
+      annotations?: G9AgentMcpToolSpec["annotations"];
       _meta?: Record<string, unknown>;
     };
     const wireName = buildMcpToolWireName(this.spec.id, sanitized.name);
@@ -483,7 +483,7 @@ export class McpClient {
 function removeSessionDirectory(directory: string | null): void {
   if (!directory) return;
   const target = resolve(directory);
-  if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("pilotdeck-mcp-")) return;
+  if (dirname(target) !== resolve(tmpdir()) || !basename(target).startsWith("g9agent-mcp-")) return;
   try { rmSync(target, { recursive: true, force: true }); } catch { /* best effort cleanup of owned temporary storage */ }
 }
 

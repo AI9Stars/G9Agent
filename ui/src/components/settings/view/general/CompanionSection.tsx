@@ -13,11 +13,11 @@ export default function CompanionSection() {
   const update = async (value: boolean) => {
     setBusy(true);
     setError(false);
-    try { await window.pilotdeckDesktop?.companionEnabled?.(value); }
+    try { await window.g9agentDesktop?.companionEnabled?.(value); }
     catch { setError(true); }
     finally { setBusy(false); }
   };
-  if (!window.pilotdeckDesktop?.companionEnabled) return null;
+  if (!window.g9agentDesktop?.companionEnabled) return null;
   return <section className="general-section">
     <article className="general-card" aria-label={t('companion.title')}>
       <GeneralCardHeader icon={<GeneralSettingsIcon icon={Bird} />} title={t('companion.title')} />

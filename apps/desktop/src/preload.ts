@@ -15,7 +15,7 @@ window.addEventListener('resize', () => {
   const zoom = webFrame.getZoomFactor();
   if (zoom === lastZoom) return;
   lastZoom = zoom;
-  ipcRenderer.send('pilotdeck:zoom-changed');
+  ipcRenderer.send('g9agent:zoom-changed');
 });
 
 type RuntimeStatus = {
@@ -28,48 +28,48 @@ type RuntimeStatus = {
   phaseStartedAt?: number;
 };
 
-contextBridge.exposeInMainWorld("pilotdeckDesktop", {
+contextBridge.exposeInMainWorld("g9agentDesktop", {
   platform: process.platform,
-  companionEnabled: (value?: boolean) => ipcRenderer.invoke('pilotdeck:pico-preference', value),
+  companionEnabled: (value?: boolean) => ipcRenderer.invoke('g9agent:pico-preference', value),
   onCompanionEnabled: (listener: (enabled: boolean) => void) => {
     const receive = (_: IpcRendererEvent, enabled: boolean) => listener(enabled);
-    ipcRenderer.on('pilotdeck:pico-enabled', receive);
-    return () => ipcRenderer.off('pilotdeck:pico-enabled', receive);
+    ipcRenderer.on('g9agent:pico-enabled', receive);
+    return () => ipcRenderer.off('g9agent:pico-enabled', receive);
   },
-  publishCompanion: (activity: CompanionActivity | null) => ipcRenderer.invoke('pilotdeck:pico-activity', activity),
+  publishCompanion: (activity: CompanionActivity | null) => ipcRenderer.invoke('g9agent:pico-activity', activity),
   onCompanionRead: (listener: (results: CompanionRead[], scope: string) => void) => {
     const receive = (_: IpcRendererEvent, results: CompanionRead[], scope: string) => listener(results, scope);
-    ipcRenderer.on('pilotdeck:pico-read', receive);
-    return () => ipcRenderer.off('pilotdeck:pico-read', receive);
+    ipcRenderer.on('g9agent:pico-read', receive);
+    return () => ipcRenderer.off('g9agent:pico-read', receive);
   },
   onCompanionSubmit: (submit: (text: string, scope: string) => boolean) => {
     const receive = (_: IpcRendererEvent, id: string, text: string, scope: string) => {
       let success = false;
       try { success = submit(text, scope); }
-      finally { void ipcRenderer.invoke('pilotdeck:pico-result', id, success).catch(() => {}); }
+      finally { void ipcRenderer.invoke('g9agent:pico-result', id, success).catch(() => {}); }
     };
-    ipcRenderer.on('pilotdeck:pico-submit', receive);
-    return () => ipcRenderer.off('pilotdeck:pico-submit', receive);
+    ipcRenderer.on('g9agent:pico-submit', receive);
+    return () => ipcRenderer.off('g9agent:pico-submit', receive);
   },
-  reconcileSystemNotifications: (value: { scope: string; ids: string[] }) => ipcRenderer.invoke('pilotdeck:notification-reconcile', value),
-  dismissSystemNotification: (value: { scope: string; id: string }) => ipcRenderer.invoke('pilotdeck:notification-dismiss', value),
+  reconcileSystemNotifications: (value: { scope: string; ids: string[] }) => ipcRenderer.invoke('g9agent:notification-reconcile', value),
+  dismissSystemNotification: (value: { scope: string; id: string }) => ipcRenderer.invoke('g9agent:notification-dismiss', value),
   onSystemNotificationDismiss: (callback: (value: { scope: string; id: string }) => void) => {
     const listener = (_event: IpcRendererEvent, value: { scope: string; id: string }) => callback(value);
-    ipcRenderer.on('pilotdeck:notification-dismissed', listener);
-    return () => ipcRenderer.off('pilotdeck:notification-dismissed', listener);
+    ipcRenderer.on('g9agent:notification-dismissed', listener);
+    return () => ipcRenderer.off('g9agent:notification-dismissed', listener);
   },
-  getUninstallStatus: () => ipcRenderer.invoke('pilotdeck:uninstall-status') as Promise<{ supported: boolean }>,
-  uninstall: () => ipcRenderer.invoke('pilotdeck:uninstall') as Promise<{ canceled: boolean }>,
-  getNotificationStatus: () => ipcRenderer.invoke('pilotdeck:notification-status'),
-  setNotificationPreferences: (value: NotificationPreferences) => ipcRenderer.invoke('pilotdeck:notification-preferences', value),
-  showNotification: (value: SystemNotification) => ipcRenderer.invoke('pilotdeck:notification-show', value),
-  recordTaskReminder: (value: SystemNotification) => ipcRenderer.invoke('pilotdeck:notification-reminder', value),
-  setNotificationScope: (scope: string | null) => ipcRenderer.invoke('pilotdeck:notification-scope', scope),
-  openNotificationSettings: () => ipcRenderer.invoke('pilotdeck:notification-settings'),
+  getUninstallStatus: () => ipcRenderer.invoke('g9agent:uninstall-status') as Promise<{ supported: boolean }>,
+  uninstall: () => ipcRenderer.invoke('g9agent:uninstall') as Promise<{ canceled: boolean }>,
+  getNotificationStatus: () => ipcRenderer.invoke('g9agent:notification-status'),
+  setNotificationPreferences: (value: NotificationPreferences) => ipcRenderer.invoke('g9agent:notification-preferences', value),
+  showNotification: (value: SystemNotification) => ipcRenderer.invoke('g9agent:notification-show', value),
+  recordTaskReminder: (value: SystemNotification) => ipcRenderer.invoke('g9agent:notification-reminder', value),
+  setNotificationScope: (scope: string | null) => ipcRenderer.invoke('g9agent:notification-scope', scope),
+  openNotificationSettings: () => ipcRenderer.invoke('g9agent:notification-settings'),
   onNotificationNavigate: (callback: (data: SystemNotification['data']) => void) => {
     const listener = (_event: IpcRendererEvent, data: SystemNotification['data']) => callback(data);
-    ipcRenderer.on('pilotdeck:notification-navigate', listener);
-    return () => ipcRenderer.off('pilotdeck:notification-navigate', listener);
+    ipcRenderer.on('g9agent:notification-navigate', listener);
+    return () => ipcRenderer.off('g9agent:notification-navigate', listener);
   },
   // Zoom roles in the application menu drive these; the renderer polls the
   // factor on window resize to show transient feedback (webFrame has no events).
@@ -77,39 +77,39 @@ contextBridge.exposeInMainWorld("pilotdeckDesktop", {
   resetZoom: () => {
     webFrame.setZoomLevel(0);
   },
-  setMenuState: (state: DesktopMenuState) => ipcRenderer.invoke("pilotdeck:menu-state", state),
+  setMenuState: (state: DesktopMenuState) => ipcRenderer.invoke("g9agent:menu-state", state),
   onCommand: (callback: (command: DesktopCommand) => void) => {
     const listener = (_event: IpcRendererEvent, command: DesktopCommand) => callback(command);
-    ipcRenderer.on("pilotdeck:command", listener);
-    return () => ipcRenderer.off("pilotdeck:command", listener);
+    ipcRenderer.on("g9agent:command", listener);
+    return () => ipcRenderer.off("g9agent:command", listener);
   },
-  getLayout: () => ipcRenderer.invoke('pilotdeck:get-layout'),
-  setLayout: (patch: Record<string, string>) => ipcRenderer.invoke('pilotdeck:set-layout', patch),
-  getAppearance: () => ipcRenderer.sendSync("pilotdeck:get-appearance") as DesktopAppearance | null,
-  getAppearanceCapabilities: () => ipcRenderer.invoke('pilotdeck:appearance-capabilities') as Promise<{ hardwareAcceleration: boolean }>,
-  setAppearance: (value: Partial<DesktopAppearance>) => ipcRenderer.invoke("pilotdeck:set-appearance", value),
-  saveAppearanceImage: (bytes: Uint8Array) => ipcRenderer.invoke('pilotdeck:save-appearance-image', bytes),
-  readAppearanceImage: (id: string) => ipcRenderer.invoke('pilotdeck:read-appearance-image', id),
-  deleteAppearanceImage: (id: string) => ipcRenderer.invoke('pilotdeck:delete-appearance-image', id),
-  checkUpdates: () => ipcRenderer.invoke("pilotdeck:update-check"),
-  getUpdateStatus: () => ipcRenderer.invoke("pilotdeck:update-status"),
-  startUpdate: () => ipcRenderer.invoke("pilotdeck:update-start"),
-  cancelUpdate: () => ipcRenderer.invoke("pilotdeck:update-cancel"),
-  pauseUpdate: () => ipcRenderer.invoke("pilotdeck:update-pause"),
-  resumeUpdate: () => ipcRenderer.invoke("pilotdeck:update-resume"),
-  getRuntimeInfo: () => ipcRenderer.invoke("pilotdeck:get-runtime-info"),
-  getRuntimeStatus: () => ipcRenderer.sendSync('pilotdeck:get-runtime-status') as RuntimeStatus | null,
-  saveRuntimeLogs: () => ipcRenderer.invoke('pilotdeck:save-runtime-logs') as Promise<{ canceled: boolean }>,
-  getAboutInfo: () => ipcRenderer.invoke("pilotdeck:about-info"),
+  getLayout: () => ipcRenderer.invoke('g9agent:get-layout'),
+  setLayout: (patch: Record<string, string>) => ipcRenderer.invoke('g9agent:set-layout', patch),
+  getAppearance: () => ipcRenderer.sendSync("g9agent:get-appearance") as DesktopAppearance | null,
+  getAppearanceCapabilities: () => ipcRenderer.invoke('g9agent:appearance-capabilities') as Promise<{ hardwareAcceleration: boolean }>,
+  setAppearance: (value: Partial<DesktopAppearance>) => ipcRenderer.invoke("g9agent:set-appearance", value),
+  saveAppearanceImage: (bytes: Uint8Array) => ipcRenderer.invoke('g9agent:save-appearance-image', bytes),
+  readAppearanceImage: (id: string) => ipcRenderer.invoke('g9agent:read-appearance-image', id),
+  deleteAppearanceImage: (id: string) => ipcRenderer.invoke('g9agent:delete-appearance-image', id),
+  checkUpdates: () => ipcRenderer.invoke("g9agent:update-check"),
+  getUpdateStatus: () => ipcRenderer.invoke("g9agent:update-status"),
+  startUpdate: () => ipcRenderer.invoke("g9agent:update-start"),
+  cancelUpdate: () => ipcRenderer.invoke("g9agent:update-cancel"),
+  pauseUpdate: () => ipcRenderer.invoke("g9agent:update-pause"),
+  resumeUpdate: () => ipcRenderer.invoke("g9agent:update-resume"),
+  getRuntimeInfo: () => ipcRenderer.invoke("g9agent:get-runtime-info"),
+  getRuntimeStatus: () => ipcRenderer.sendSync('g9agent:get-runtime-status') as RuntimeStatus | null,
+  saveRuntimeLogs: () => ipcRenderer.invoke('g9agent:save-runtime-logs') as Promise<{ canceled: boolean }>,
+  getAboutInfo: () => ipcRenderer.invoke("g9agent:about-info"),
   onRuntimeStatus: (callback: (status: RuntimeStatus) => void) => {
     const listener = (_event: IpcRendererEvent, status: RuntimeStatus) => callback(status);
-    ipcRenderer.on("pilotdeck:runtime-status", listener);
-    return () => ipcRenderer.off("pilotdeck:runtime-status", listener);
+    ipcRenderer.on("g9agent:runtime-status", listener);
+    return () => ipcRenderer.off("g9agent:runtime-status", listener);
   },
-  retryRuntime: () => ipcRenderer.invoke("pilotdeck:retry-runtime"),
-  openRuntimeLog: () => ipcRenderer.invoke("pilotdeck:open-runtime-log"),
-  pickFolder: () => ipcRenderer.invoke("pilotdeck:pick-folder"),
-  pickSshIdentity: () => ipcRenderer.invoke('pilotdeck:pick-ssh-identity') as Promise<string | null>,
-  openDirectory: (directory: string) => ipcRenderer.invoke('pilotdeck:open-directory', directory) as Promise<boolean>,
-  pickFiles: (request: FilePickerRequest) => ipcRenderer.invoke('pilotdeck:pick-files', request) as Promise<FilePickerResult>,
+  retryRuntime: () => ipcRenderer.invoke("g9agent:retry-runtime"),
+  openRuntimeLog: () => ipcRenderer.invoke("g9agent:open-runtime-log"),
+  pickFolder: () => ipcRenderer.invoke("g9agent:pick-folder"),
+  pickSshIdentity: () => ipcRenderer.invoke('g9agent:pick-ssh-identity') as Promise<string | null>,
+  openDirectory: (directory: string) => ipcRenderer.invoke('g9agent:open-directory', directory) as Promise<boolean>,
+  pickFiles: (request: FilePickerRequest) => ipcRenderer.invoke('g9agent:pick-files', request) as Promise<FilePickerResult>,
 });

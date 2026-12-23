@@ -23,6 +23,7 @@ test('about information is localized and identifies the running build and licens
     const { dialog, versionInformation } = desktopAboutInformation({ ...context, language });
     assert.match(dialog.detail, /2026\.930\.0/);
     assert.match(dialog.detail, /AGPL-3\.0-only/);
+    assert.match(dialog.detail, /^Copyright © Ai9Star$/m);
     assert.match(dialog.detail, /Windows 10\.0\.test \(x64\)/);
     assert.ok(dialog.detail.includes('a'.repeat(12)));
     assert.ok(versionInformation.includes('a'.repeat(40)));

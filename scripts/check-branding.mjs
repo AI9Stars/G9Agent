@@ -19,6 +19,8 @@ assert.equal(app.productName, 'G9Agent');
 assert.equal(app.build.productName, 'G9Agent');
 assert.equal(app.build.executableName, 'G9Agent');
 assert.equal(app.build.appId, 'cn.g9agent.desktop');
+assert.equal(app.build.copyright, 'Copyright © Ai9Star');
+assert.equal(app.build.win.legalTrademarks, undefined);
 assert.equal(app.build.publish.url, 'https://github.com/AI9Stars/G9Agent/releases/latest/download');
 const { manifestRepository, releaseRepositoryMatches } = await import('../ui/shared/releaseRepository.js');
 assert.equal(manifestRepository('AI9Stars/G9Agent'), 'AI9Stars/9GClaw');

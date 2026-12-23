@@ -38,6 +38,7 @@
     "appId": "cn.g9agent.desktop",
     "productName": "G9Agent",
     "executableName": "G9Agent",
+    "copyright": "Copyright © Ai9Star",
     "artifactName": "G9Agent-${version}-${os}-${arch}.${ext}",
     "compression": "maximum",
     "directories": {
@@ -105,7 +106,6 @@
           "to": "G9Agent.VisualElementsManifest.xml"
         }
       ],
-      "legalTrademarks": "Copyright © OpenBMB",
       "target": [
         {
           "target": "nsis"

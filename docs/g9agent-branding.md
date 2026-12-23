@@ -33,4 +33,6 @@ Windows keeps the previous NSIS installation GUID while using the new applicatio
 
 The installer defaults to the `main` branch of `AI9Stars/G9Agent`. Desktop updates use only this repository's GitHub Releases. Windows x64 and ARM64 are the supported packaging targets; shared cross-platform source remains available. The application does not enable upstream analytics by default.
 
-This fork is based on OpenBMB's upstream open-source project and retains original copyright and license notices. Root README content and existing source media remain preserved. See [releases](release.md) and [upstream synchronization](upstream-sync.zh.md) for maintenance rules.
+The desktop About dialog and Windows copyright field display `Copyright © Ai9Star` in both languages. The GitHub organization remains `AI9Stars`.
+
+This fork retains the upstream project’s original notice (`Copyright © OpenBMB`) and license. Root README content and existing source media remain preserved. See [releases](release.md) and [upstream synchronization](upstream-sync.zh.md) for maintenance rules.

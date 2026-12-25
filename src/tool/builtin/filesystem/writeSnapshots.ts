@@ -1,21 +1,21 @@
 import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import type {
-  PilotDeckToolRuntimeContext,
-  PilotDeckWriteSnapshotEntry,
+  G9AgentToolRuntimeContext,
+  G9AgentWriteSnapshotEntry,
 } from "../../protocol/types.js";
-import { PilotDeckToolRuntimeError } from "../../protocol/errors.js";
+import { G9AgentToolRuntimeError } from "../../protocol/errors.js";
 import { readTextFile } from "./readTextFile.js";
 
 export function getWriteSnapshot(
-  context: PilotDeckToolRuntimeContext,
+  context: G9AgentToolRuntimeContext,
   absolutePath: string,
-): PilotDeckWriteSnapshotEntry | undefined {
+): G9AgentWriteSnapshotEntry | undefined {
   return context.writeSnapshots?.get(absolutePath);
 }
 
 export async function recordWriteSnapshot(
-  context: PilotDeckToolRuntimeContext,
+  context: G9AgentToolRuntimeContext,
   absolutePath: string,
   content: string,
   mtimeMs: number,
@@ -46,18 +46,18 @@ export function invalidateReadFileState(
   }
 }
 
-function isSnapshotFreshnessError(error: unknown): error is PilotDeckToolRuntimeError {
-  return error instanceof PilotDeckToolRuntimeError && (
+function isSnapshotFreshnessError(error: unknown): error is G9AgentToolRuntimeError {
+  return error instanceof G9AgentToolRuntimeError && (
     error.message === "File has not been read yet. Read it first before writing to it."
     || error.message === "File has changed since the last read. Read it again before writing to it."
   );
 }
 
 export async function validateWriteSnapshotFresh(
-  context: PilotDeckToolRuntimeContext,
+  context: G9AgentToolRuntimeContext,
   absolutePath: string,
 ): Promise<{ exists: boolean }> {
-  if ((context.writeSnapshotPolicy ?? "off") === "strict") {
+  if ((context.writeSnapshotPolicy ?? "strict") === "strict") {
     return validateStrictWriteSnapshotFresh(context, absolutePath);
   }
   const fileStat = await currentFileStat(absolutePath);
@@ -70,13 +70,13 @@ async function currentFileStat(absolutePath: string) {
     throw error;
   });
   if (fileStat && !fileStat.isFile()) {
-    throw new PilotDeckToolRuntimeError("file_conflict", `${absolutePath} is not a regular file.`);
+    throw new G9AgentToolRuntimeError("file_conflict", `${absolutePath} is not a regular file.`);
   }
   return fileStat;
 }
 
 async function validateStrictWriteSnapshotFresh(
-  context: PilotDeckToolRuntimeContext,
+  context: G9AgentToolRuntimeContext,
   absolutePath: string,
 ): Promise<{ exists: boolean }> {
   const fileStat = await stat(absolutePath).catch((error: unknown) => {
@@ -91,19 +91,19 @@ async function validateStrictWriteSnapshotFresh(
   }
 
   if (!fileStat.isFile()) {
-    throw new PilotDeckToolRuntimeError("file_conflict", `${absolutePath} is not a regular file.`);
+    throw new G9AgentToolRuntimeError("file_conflict", `${absolutePath} is not a regular file.`);
   }
 
   const snapshot = getWriteSnapshot(context, absolutePath);
   if (!snapshot) {
-    throw new PilotDeckToolRuntimeError(
+    throw new G9AgentToolRuntimeError(
       "invalid_tool_input",
       "File has not been read yet. Read it first before writing to it.",
     );
   }
 
   if (snapshot.managedRevision !== undefined && snapshot.managedRevision !== await context.fileHistory?.readVersion?.(absolutePath)) {
-    throw new PilotDeckToolRuntimeError("invalid_tool_input", "File has changed since the last read. Read it again before writing to it.");
+    throw new G9AgentToolRuntimeError("invalid_tool_input", "File has changed since the last read. Read it again before writing to it.");
   }
   const normalizedMtime = Math.floor(fileStat.mtimeMs);
   if (normalizedMtime === snapshot.mtimeMs) {
@@ -119,7 +119,7 @@ async function validateStrictWriteSnapshotFresh(
     }
   }
 
-  throw new PilotDeckToolRuntimeError(
+  throw new G9AgentToolRuntimeError(
     "invalid_tool_input",
     "File has changed since the last read. Read it again before writing to it.",
     {
@@ -131,10 +131,10 @@ async function validateStrictWriteSnapshotFresh(
 }
 
 export async function ensureWriteSnapshotFresh(
-  context: PilotDeckToolRuntimeContext,
+  context: G9AgentToolRuntimeContext,
   absolutePath: string,
 ): Promise<{ exists: boolean; previousContent: string | null; mtimeMs: number | null; warning?: string }> {
-  const policy = context.writeSnapshotPolicy ?? "off";
+  const policy = context.writeSnapshotPolicy ?? "strict";
   let warning: string | undefined;
   if (policy !== "off") {
     try {
@@ -154,7 +154,7 @@ export async function ensureWriteSnapshotFresh(
 }
 
 async function ensureStrictWriteSnapshotFresh(
-  context: PilotDeckToolRuntimeContext,
+  context: G9AgentToolRuntimeContext,
   absolutePath: string,
 ): Promise<{ exists: boolean; previousContent: string | null; mtimeMs: number | null }> {
   const fileStat = await stat(absolutePath).catch((error: unknown) => {
@@ -169,19 +169,19 @@ async function ensureStrictWriteSnapshotFresh(
   }
 
   if (!fileStat.isFile()) {
-    throw new PilotDeckToolRuntimeError("file_conflict", `${absolutePath} is not a regular file.`);
+    throw new G9AgentToolRuntimeError("file_conflict", `${absolutePath} is not a regular file.`);
   }
 
   const snapshot = getWriteSnapshot(context, absolutePath);
   if (!snapshot) {
-    throw new PilotDeckToolRuntimeError(
+    throw new G9AgentToolRuntimeError(
       "invalid_tool_input",
       "File has not been read yet. Read it first before writing to it.",
     );
   }
 
   if (snapshot.managedRevision !== undefined && snapshot.managedRevision !== await context.fileHistory?.readVersion?.(absolutePath)) {
-    throw new PilotDeckToolRuntimeError("invalid_tool_input", "File has changed since the last read. Read it again before writing to it.");
+    throw new G9AgentToolRuntimeError("invalid_tool_input", "File has changed since the last read. Read it again before writing to it.");
   }
   const normalizedMtime = Math.floor(fileStat.mtimeMs);
   const previousContent = await readTextFile(absolutePath);
@@ -194,7 +194,7 @@ async function ensureStrictWriteSnapshotFresh(
         return { exists: true, previousContent, mtimeMs: normalizedMtime };
       }
     }
-    throw new PilotDeckToolRuntimeError(
+    throw new G9AgentToolRuntimeError(
       "invalid_tool_input",
       "File has changed since the last read. Read it again before writing to it.",
       {
@@ -211,7 +211,7 @@ async function ensureStrictWriteSnapshotFresh(
 
   const currentHash = hashText(previousContent);
   if (currentHash !== snapshot.contentHash) {
-    throw new PilotDeckToolRuntimeError(
+    throw new G9AgentToolRuntimeError(
       "invalid_tool_input",
       "File has changed since the last read. Read it again before writing to it.",
       {

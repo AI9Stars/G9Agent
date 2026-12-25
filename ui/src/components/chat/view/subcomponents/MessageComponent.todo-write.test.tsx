@@ -17,7 +17,7 @@ async function renderToolMessage(message: ChatMessage, language = 'en') {
       message={message}
       prevMessageType={null}
       createDiff={() => []}
-      provider="pilotdeck"
+      provider="g9agent"
       onShowSettings={() => {}}
     /></I18nextProvider>,
   );

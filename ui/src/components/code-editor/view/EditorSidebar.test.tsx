@@ -21,8 +21,8 @@ const editorTabs: CodeEditorTab[] = [{
   id: 'editor-tab-0',
   fileStack: [{
     name: 'report.txt',
-    path: '/workspace/PilotDeck/report.txt',
-    projectName: 'pilotdeck',
+    path: '/workspace/G9Agent/report.txt',
+    projectName: 'g9agent',
     diffInfo: null,
   }],
   dirty: false,

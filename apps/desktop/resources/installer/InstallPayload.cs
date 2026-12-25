@@ -229,9 +229,9 @@ internal static class InstallPayload
     {
         for (var directory = new DirectoryInfo(Path.GetFullPath(target)); directory != null; directory = directory.Parent)
         {
-            if (File.Exists(Path.Combine(directory.FullName, ".pilotdeck-workspace")) || Directory.Exists(Path.Combine(directory.FullName, ".pilotdeck-workspace")))
-                throw new IOException(Text("This folder is a PilotDeck working directory. Choose a separate application installation folder.",
-                    "此文件夹是 PilotDeck 工作目录。请选择独立的程序安装文件夹。"));
+            if (File.Exists(Path.Combine(directory.FullName, ".g9agent-workspace")) || Directory.Exists(Path.Combine(directory.FullName, ".g9agent-workspace")))
+                throw new IOException(Text("This folder is a G9Agent working directory. Choose a separate application installation folder.",
+                    "此文件夹是 G9Agent 工作目录。请选择独立的程序安装文件夹。"));
         }
     }
 
@@ -249,11 +249,26 @@ internal static class InstallPayload
             if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
                 throw new IOException(Text("The installation contains a directory link. Choose a separate installation folder.",
                     "安装目录中存在目录链接。请选择独立的安装文件夹。"));
-            if (File.Exists(Path.Combine(directory, ".pilotdeck-workspace")) || Directory.Exists(Path.Combine(directory, ".pilotdeck-workspace")))
-                throw new IOException(Text("The installation contains a PilotDeck working directory. Move the workspace outside the installation folder before updating.",
-                    "安装目录中包含 PilotDeck 工作目录。请先将工作目录移至安装目录之外，再更新程序。"));
+            if (File.Exists(Path.Combine(directory, ".g9agent-workspace")) || Directory.Exists(Path.Combine(directory, ".g9agent-workspace")))
+                throw new IOException(Text("The installation contains a G9Agent working directory. Move the workspace outside the installation folder before updating.",
+                    "安装目录中包含 G9Agent 工作目录。请先将工作目录移至安装目录之外，再更新程序。"));
             foreach (string child in Directory.GetDirectories(directory)) pending.Push(child);
         }
+    }
+
+    // The 32-bit NSIS shell can resolve a native Program Files link under
+    // Program Files (x86). Inspect it in this AnyCPU process instead.
+    static void UpgradeShortcut(string file, string executable)
+    {
+        string icon = Path.Combine(Path.GetDirectoryName(executable), "resources", "icons", "desktop.ico");
+        if (!File.Exists(file) || !File.Exists(icon)) return;
+        dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
+        dynamic link = shell.CreateShortcut(file);
+        string target = link.TargetPath, location = link.IconLocation;
+        if (!String.Equals(target, executable, StringComparison.OrdinalIgnoreCase) ||
+            !String.Equals(Regex.Replace(location, @",\s*0$", ""), executable, StringComparison.OrdinalIgnoreCase)) return;
+        link.IconLocation = icon + ",0";
+        link.Save();
     }
 
     static int Main(string[] args)
@@ -265,6 +280,11 @@ internal static class InstallPayload
         bool commitOnly = false;
         try
         {
+            if (args.Length == 3 && args[0] == "--upgrade-shortcut")
+            {
+                UpgradeShortcut(args[1], args[2]);
+                return 0;
+            }
             commitOnly = args.Length == 4 && args[0] == "--commit";
             bool discard = args.Length == 2 && args[0] == "--discard";
             bool prepareOnly = args.Length == 6;
@@ -282,7 +302,7 @@ internal static class InstallPayload
                 // Validate before assigning stage: finally must never clean an
                 // arbitrary path from a malformed state file.
                 if (Path.GetDirectoryName(candidate) != Path.GetDirectoryName(target)
-                    || !Regex.IsMatch(Path.GetFileName(candidate), @"^\.pilotdeck-install-[a-f0-9]{32}$"))
+                    || !Regex.IsMatch(Path.GetFileName(candidate), @"^\.g9agent-install-[a-f0-9]{32}$"))
                     throw new IOException("Invalid staging directory");
                 RejectReparseParents(candidate);
                 RejectReparseParents(target);
@@ -313,7 +333,7 @@ internal static class InstallPayload
             RejectWorkspaceTree(target);
             string parent = Path.GetDirectoryName(target);
             if (String.IsNullOrEmpty(parent)) throw new IOException("Cannot install at a volume root");
-            if (!commitOnly) stage = Path.Combine(parent, ".pilotdeck-install-" + Guid.NewGuid().ToString("N"));
+            if (!commitOnly) stage = Path.Combine(parent, ".g9agent-install-" + Guid.NewGuid().ToString("N"));
             string payload = Path.Combine(stage, "payload"), backup = Path.Combine(stage, "backup");
             if (!commitOnly)
             {

@@ -6,7 +6,7 @@ import { createModelRuntime } from "../../src/model/ModelRuntime.js";
 import { complete, streamModel } from "../../src/model/streaming/streamModel.js";
 import { SessionCacheAffinity } from "../../src/session/storage/SessionCacheAffinity.js";
 
-const header = "x-pilotdeck-cache-key";
+const header = "x-g9agent-cache-key";
 const request = { provider: "gateway", model: "small", stream: true,
   messages: [{ role: "user" as const, content: [{ type: "text" as const, text: "example" }] }] };
 const config = (url = "https://example.test/v1") => parseModelConfig({ providers: {

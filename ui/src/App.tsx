@@ -26,7 +26,7 @@ function DesktopAppearanceSync() {
     document.documentElement.lang = language;
   }, [language]);
   useEffect(() => {
-    const save = window.pilotdeckDesktop?.setAppearance;
+    const save = window.g9agentDesktop?.setAppearance;
     if (!save) return;
     let current = true;
     queue.current = queue.current.then(async () => {

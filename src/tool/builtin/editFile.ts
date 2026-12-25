@@ -1,9 +1,9 @@
 import { withFileMutation } from "./filesystem/coordinateMutation.js";
 import { stat } from "node:fs/promises";
-import type { PilotDeckToolDefinition } from "../protocol/types.js";
-import { PilotDeckToolRuntimeError } from "../protocol/errors.js";
+import type { G9AgentToolDefinition } from "../protocol/types.js";
+import { G9AgentToolRuntimeError } from "../protocol/errors.js";
 import { isNotebookPath } from "./filesystem/fileTypeSafety.js";
-import { resolvePilotDeckWorkspacePath } from "./filesystem/pathSafety.js";
+import { resolveG9AgentWorkspacePath } from "./filesystem/pathSafety.js";
 import { checkFilesystemWritePermission } from "./filesystem/writePermissions.js";
 import { readTextFile } from "./filesystem/readTextFile.js";
 import { writeTextFile } from "./filesystem/writeTextFile.js";
@@ -23,7 +23,7 @@ export type EditFileInput = {
   replace_all?: boolean;
 };
 
-export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
+export function createEditFileTool(): G9AgentToolDefinition<EditFileInput, {
   filePath: string;
   replacements: number;
   changed: boolean;
@@ -32,7 +32,7 @@ export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
     name: "edit_file",
     aliases: ["Edit"],
     description:
-      "Edit a workspace text file, or an outside-workspace text file after explicit host permission, by replacing an exact string match.\n\nUsage:\n- You may create a new file directly by setting old_string to an empty string.\n- Read existing files before editing when you need their current content. tools.writeSnapshotPolicy defaults to off; strict requires a current read_file snapshot, while warn allows missing/stale snapshots with a warning.\n- old_string must exactly match the file content character-by-character, including indentation. Copy old_string directly from read_file output without adding or removing spaces.\n- Use this tool for targeted changes to an existing file.\n- old_string must appear in the target file unless you are creating a new file with old_string: \"\".\n- If old_string is not unique, either provide a more specific old_string or set replace_all to update every occurrence.\n- Use replace_all when renaming or replacing repeated text across the same file.\n- Paths outside the workspace require explicit user permission before execution.",
+      "Edit a workspace text file, or an outside-workspace text file after explicit host permission, by replacing an exact string match.\n\nUsage:\n- You may create a new file directly by setting old_string to an empty string.\n- Read existing files before editing when you need their current content. tools.writeSnapshotPolicy defaults to strict; strict requires a current read_file snapshot, while warn allows missing/stale snapshots with a warning.\n- old_string must exactly match the file content character-by-character, including indentation. Copy old_string directly from read_file output without adding or removing spaces.\n- Use this tool for targeted changes to an existing file.\n- old_string must appear in the target file unless you are creating a new file with old_string: \"\".\n- If old_string is not unique, either provide a more specific old_string or set replace_all to update every occurrence.\n- Use replace_all when renaming or replacing repeated text across the same file.\n- Paths outside the workspace require explicit user permission before execution.",
     kind: "filesystem",
     inputSchema: {
       type: "object",
@@ -64,7 +64,7 @@ export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
     checkPermissions: async (input, context) =>
       checkFilesystemWritePermission("edit_file", input.file_path, context),
     validateInput: async (input, context) => {
-      const resolved = resolvePilotDeckWorkspacePath(input.file_path, context, {
+      const resolved = resolveG9AgentWorkspacePath(input.file_path, context, {
         forWrite: true,
         allowOutsideWorkspace: true,
       });
@@ -105,7 +105,7 @@ export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
       try {
         freshness = await validateWriteSnapshotFresh(context, resolved.absolutePath);
       } catch (error) {
-        const normalized = error instanceof PilotDeckToolRuntimeError ? error.message : String(error);
+        const normalized = error instanceof G9AgentToolRuntimeError ? error.message : String(error);
         if (
           normalized === "File has not been read yet. Read it first before writing to it."
           || normalized === "File has changed since the last read. Read it again before writing to it."
@@ -155,12 +155,12 @@ export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
       };
     },
     execute: async (input, context) => {
-      const resolved = resolvePilotDeckWorkspacePath(input.file_path, context, {
+      const resolved = resolveG9AgentWorkspacePath(input.file_path, context, {
         forWrite: true,
         allowOutsideWorkspace: context.currentPermissionDecision?.type === "allow",
       });
       if (!resolved.ok) {
-        throw new PilotDeckToolRuntimeError(resolved.error.code, resolved.error.message, resolved.error.details);
+        throw new G9AgentToolRuntimeError(resolved.error.code, resolved.error.message, resolved.error.details);
       }
 
       return withFileMutation(context, resolved.absolutePath, async () => {
@@ -178,7 +178,7 @@ export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
 
         if (input.old_string === "") {
           if (freshness.exists && content.length !== 0) {
-            throw new PilotDeckToolRuntimeError(
+            throw new G9AgentToolRuntimeError(
               "invalid_tool_input",
               "old_string may be empty only when creating a new file or writing to an empty file.",
             );
@@ -189,14 +189,14 @@ export function createEditFileTool(): PilotDeckToolDefinition<EditFileInput, {
             normalizeEditInput(resolved.absolutePath, input.old_string, input.new_string);
           const matches = findActualStrings(content, normalizedOld);
           if (matches.length === 0) {
-            throw new PilotDeckToolRuntimeError(
+            throw new G9AgentToolRuntimeError(
               "invalid_tool_input",
               `String to replace not found in file.\nString: ${input.old_string}`,
             );
           }
           occurrences = matches.length;
           if (occurrences > 1 && !input.replace_all) {
-            throw new PilotDeckToolRuntimeError(
+            throw new G9AgentToolRuntimeError(
               "invalid_tool_input",
               `Found ${occurrences} matches of old_string. Set replace_all to true to replace all occurrences, or provide a more specific old_string.`,
             );

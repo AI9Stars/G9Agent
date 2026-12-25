@@ -17,7 +17,6 @@ on:
       - tsconfig.json
       - .npmrc
       - .github/workflows/desktop-*.yml
-      - .github/workflows/remote-worker.yml
       - .github/workflows/release.yml
       - .github/workflows/release-retry.yml
   workflow_dispatch:
@@ -33,51 +32,17 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 jobs:
-  changes:
-    name: Select desktop checks
-    runs-on: ubuntu-latest
-    outputs:
-      web: ${{ steps.paths.outputs.web }}
-      packaging: ${{ steps.paths.outputs.packaging }}
-      worker: ${{ steps.paths.outputs.worker }}
-      linux: ${{ steps.paths.outputs.linux }}
-      macos: ${{ steps.paths.outputs.macos }}
-      windows: ${{ steps.paths.outputs.windows }}
-      checks: ${{ steps.paths.outputs.checks }}
-      checkpoints: ${{ steps.paths.outputs.checkpoints }}
-      python_runtime: ${{ steps.paths.outputs.python_runtime }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22.23.1
-      - id: paths
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: node apps/desktop/scripts/classify-ci-changes.mjs "$BASE_SHA" "$HEAD_SHA"
-      - name: Verify CI scope selection
-        run: node --test apps/desktop/scripts/classify-ci-changes.test.mjs
-
   checkpoint-regression:
-    name: ${{ matrix.label || format('Checkpoints ({0})', matrix.os) }}
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.checkpoints == 'true'
+    name: ${{ matrix.label }}
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-        # One extra Windows runner splits the full Web suite without repeating
-        # the native regressions or changing the existing checkpoint job names.
-        shard: [1]
         include:
-          - os: windows-latest
-            shard: 2
+          - shard: 1
+            label: Windows checkpoints
+          - shard: 2
             label: Windows Web regression (2/2)
-    runs-on: ${{ matrix.os }}
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -92,30 +57,17 @@ jobs:
         with:
           python-version: '3.12'
       - name: Install Web and Gateway dependencies
-        run: pnpm install --frozen-lockfile --filter pilotdeck --filter pilotdeck-ui
+        run: pnpm install --frozen-lockfile --filter g9agent --filter g9agent-ui
       - name: Build Gateway and regression tests
         run: pnpm run build
       - name: Test MCP transport, observations and managed computer use
         if: matrix.shard == 1
         run: pnpm run test:mcp
-      - name: Test Python runtime changes on hosts without a package build
-        if: >-
-          matrix.shard == 1 && needs.changes.outputs.python_runtime == 'true' &&
-          ((runner.os == 'Linux' && needs.changes.outputs.linux != 'true') ||
-          (runner.os == 'macOS' && needs.changes.outputs.macos != 'true') ||
-          (runner.os == 'Windows' && needs.changes.outputs.windows != 'true'))
-        run: pnpm run test:python:runtime
-      - name: Verify macOS node-pty postinstall permissions
-        if: runner.os == 'macOS'
-        run: node --test tests/scripts/node-pty-install.test.mjs
-      # Checks includes the Ubuntu helper suite. Native jobs cover both
-      # architectures when selected, including standalone manual runs.
+      - name: Test platform identity and built-in subagent prompts
+        if: matrix.shard == 1
+        run: node --test dist/tests/context/product-identity.spec.js
       - name: Test native computer use process and endpoint lifecycle
-        if: >-
-          matrix.shard == 1 && github.event_name == 'pull_request' &&
-          ((runner.os == 'Linux' && needs.changes.outputs.checks != 'true') ||
-          (runner.os == 'macOS' && needs.changes.outputs.macos != 'true') ||
-          (runner.os == 'Windows' && needs.changes.outputs.windows != 'true'))
+        if: matrix.shard == 1
         run: node --test apps/desktop/scripts/computer-use.test.mjs
       - name: Test checkpoints, restore, Git operations and internal ignore rules
         if: matrix.shard == 1
@@ -130,7 +82,7 @@ jobs:
           dist/tests/tool/workspace-command-environment.spec.js
 
       - name: Test Windows subprocess output, shell quoting and background tasks
-        if: runner.os == 'Windows' && matrix.shard == 1
+        if: matrix.shard == 1
         run: >-
           node --test --test-timeout 60000
           dist/tests/tool/bash-command-runner.spec.js
@@ -144,38 +96,7 @@ jobs:
         if: matrix.shard == 1
         run: pnpm run test:remote
 
-      # Windows shards and the Ubuntu Web suite already include these files.
-      # macOS package qualification also owns the four permission suites.
-      - name: Test computer use services when packaging does not cover them
-        if: >-
-          (runner.os == 'Linux' && needs.changes.outputs.web != 'true') ||
-          (runner.os == 'macOS' && github.event_name == 'pull_request' && needs.changes.outputs.macos != 'true')
-        run: >-
-          pnpm --dir ui exec vitest run
-          server/services/computerUse.test.js
-          server/routes/computer-use.test.js
-          server/services/standaloneComputerUse.test.js
-          server/services/macComputerUseRuntime.test.js
-      - name: Test workspace upgrades, review UI and path matching
-        if: runner.os == 'macOS' || (runner.os == 'Linux' && needs.changes.outputs.web != 'true')
-        run: >-
-          pnpm --dir ui exec vitest run
-          src/components/settings/view/computerUse/index.test.tsx
-          server/utils/generalWorkspace.test.js
-          server/utils/generalWorkspaceMigration.test.js
-          server/projects.test.js
-          server/pilotdeck-bridge.sending.test.js
-          src/components/chat-review/ChatReview.spec.tsx
-          src/components/chat-review/ChangesReviewTab.spec.tsx
-          src/components/chat-review/GitReviewTab.spec.tsx
-          src/components/chat-review/TurnFileResults.spec.tsx
-          src/utils/workspaceFileMention.spec.ts
-          server/routes/checkpoints.test.js
-          server/utils/pilotPaths.test.js
-          server/utils/pathSafety.test.js
-
       - name: Test Windows Web UI and server regression (${{ matrix.shard }}/2)
-        if: runner.os == 'Windows'
         # The five updater suites require Desktop dependencies and run in Checks.
         run: >-
           pnpm --dir ui exec vitest run --shard=${{ matrix.shard }}/2
@@ -186,10 +107,8 @@ jobs:
           --exclude 'server/services/jsonReleaseProvider.test.ts'
 
   static-checks:
-    name: Checks
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.checks == 'true'
-    runs-on: ubuntu-latest
+    name: Windows checks
+    runs-on: windows-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -207,13 +126,65 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Compile desktop shell
-        run: pnpm --filter pilotdeck-desktop run compile
+        run: pnpm --filter g9agent-desktop run compile
+
+      - name: Typecheck Web UI
+        run: pnpm --dir ui run typecheck
+
+      - name: Build Web UI
+        run: pnpm --dir ui run build
+
+      - name: Verify renderer entry points and lazy loading
+        run: node scripts/check-ui-build-graph.mjs
+
+      - name: Verify branding and Windows-only workflows
+        run: node scripts/check-branding.mjs
+
+      - name: Test the repeatable namespace sync tool
+        run: node --test scripts/rebrand-tracked-files.test.mjs
 
       - name: Test desktop packaging helpers
-        run: pnpm --filter pilotdeck-desktop run test
+        run: pnpm --filter g9agent-desktop run test
 
-      - name: Test shared runtime diagnostics and icons
-        run: node --test packages/config/tests/*.test.cjs tests/app-icons.spec.mjs
+      - name: Test configuration, native helpers, icons and renderer entry points
+        run: node --test packages/config/tests/*.test.cjs tests/scripts/*.test.mjs tests/app-icons.spec.mjs
+
+      - name: Test startup, branding and document preview namespaces
+        run: >-
+          pnpm --dir ui exec vitest run
+          src/components/auth/view/StartupPresentation.spec.tsx
+          src/components/auth/view/ProtectedRoute.test.tsx
+          src/components/app-shell/Sidebar.test.tsx
+          src/components/global-search/GlobalSearchDialog.test.tsx
+          src/components/code-editor/view/subcomponents/DocxBuiltinPreview.test.tsx
+          src/components/code-editor/utils/pdfSearch.spec.ts
+          src/components/code-editor/utils/fileSearch.spec.ts
+          src/components/ui/BrandWordmark.spec.tsx
+          src/lib/productBrand.spec.ts
+          src/lib/legacyNamespace.spec.ts
+          src/components/chat/utils/chatFormatting.spec.ts
+          src/lib/systemNotifications.test.ts
+          server/services/desktopReleaseService.test.js
+
+      - name: Verify localized startup and sidebar artwork in Windows Chrome
+        run: node ui/e2e/startup-continuity.smoke.mjs
+
+      - name: Save startup screenshots from the synthetic workspaces
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: g9agent-windows-startup
+          path: artifacts/startup-continuity/*.png
+          if-no-files-found: ignore
+          overwrite: true
+          retention-days: 14
+
+      - name: Test Mermaid diagrams in the real chat renderer
+        env:
+          G9AGENT_TEST_BROWSER_CHANNEL: chrome
+        # A cold Vite/parser startup takes longer on the Windows runner.
+        # Keep the individual rendering/copy assertions at their original deadlines.
+        run: pnpm --dir ui exec playwright test -c e2e/mermaid.config.mjs --timeout 90000
 
       - name: Test desktop updater network
         # Requires electron-updater, intentionally absent from the Web-only job.
@@ -225,44 +196,7 @@ jobs:
           server/services/desktopAutoUpdate.test.ts
           server/services/jsonReleaseProvider.test.ts
 
-  # Full packages already run this workflow via desktop-assets.
-  remote-worker:
-    name: Worker integration
-    needs: changes
-    if: github.event_name == 'pull_request' && needs.changes.outputs.worker == 'true' && needs.changes.outputs.packaging != 'true'
-    uses: ./.github/workflows/remote-worker.yml
-    with:
-      artifact-prefix: desktop-remote-worker
-
-  # Build shared assets once for the union of affected native platforms.
-  assets:
-    name: Desktop assets
-    needs: changes
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.packaging == 'true'
-    uses: ./.github/workflows/desktop-assets.yml
-    with:
-      web_contracts: ${{ github.event_name == 'pull_request' && needs.changes.outputs.web == 'true' }}
-
-  linux:
-    name: Linux
-    needs: [changes, assets]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.linux == 'true'
-    uses: ./.github/workflows/desktop-package-linux.yml
-    with:
-      release_date: ${{ needs.assets.outputs.release_date }}
-
-  macos:
-    name: macOS
-    needs: [changes, assets]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.macos == 'true'
-    uses: ./.github/workflows/desktop-package-macos.yml
-    with:
-      release_date: ${{ needs.assets.outputs.release_date }}
-
-  windows:
-    name: Windows
-    needs: [changes, assets]
-    if: github.event_name == 'workflow_dispatch' || needs.changes.outputs.windows == 'true'
-    uses: ./.github/workflows/desktop-package-windows.yml
-    with:
-      release_date: ${{ needs.assets.outputs.release_date }}
+  windows-package:
+    name: Windows package
+    needs: [static-checks, checkpoint-regression]
+    uses: ./.github/workflows/desktop-windows.yml

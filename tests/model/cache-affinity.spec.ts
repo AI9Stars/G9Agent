@@ -20,7 +20,7 @@ test("affinity requires explicit opt-in and a compatible, unambiguous routing he
     ...[[], [""], [1], "small"].map(models => ({ enabled: true, models }))]) {
     assert.throws(() => config(raw), /cacheAffinity/);
   }
-  assert.throws(() => config({ enabled: true }, { headers: { "x-pilotdeck-cache-KEY": "fixed" } }), /conflicts/);
+  assert.throws(() => config({ enabled: true }, { headers: { "x-g9agent-cache-KEY": "fixed" } }), /conflicts/);
   for (const protocol of ["google", "openai-responses", "anthropic"]) {
     assert.throws(() => config({ enabled: true }, { protocol }), /Chat Completions/);
   }

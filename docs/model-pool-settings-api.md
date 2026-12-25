@@ -53,7 +53,7 @@ This example enables two model IDs on a provider whose protocol is `openai`.
 ```yaml
 cacheAffinity:
   enabled: true
-  header: X-PilotDeck-Cache-Key
+  header: X-G9Agent-Cache-Key
   models: [small, large]
 ```
 
@@ -71,7 +71,7 @@ base URL and model. Retries, tool follow-ups and resumed turns reuse it.
 An intact live summary may borrow the existing route. Projected summaries,
 title generation, classifiers and probes receive no automatic key.
 
-Use `NODE_DEBUG=pilotdeck-cache` to inspect key creation, restoration and
+Use `NODE_DEBUG=g9agent-cache` to inspect key creation, restoration and
 reuse locally. These events omit keys, paths and prompts. Only reported cache
 reads measure reuse. A stable key cannot guarantee an available replica or
 an identical token prefix.

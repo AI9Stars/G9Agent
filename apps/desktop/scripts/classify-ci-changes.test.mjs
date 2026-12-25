@@ -93,3 +93,15 @@ test('native dependencies, packaging, runtime bootstrap and release workflows re
     assert.equal(needsNativePackaging([file]), true, file);
   }
 });
+
+test('developer guides and test helpers stay out of runtime builds', () => {
+  for (const file of ['src/tool/README.md', 'apps/desktop/scripts/build-inputs.test.mjs',
+    'ui/server/services/desktopUpdates.spec.ts', 'packages/config/tests/config.test.cjs']) {
+    const selection = classifyCiChanges([file]);
+    assert.equal(selection.packaging, false, file);
+    assert.equal(selection.docker, false, file);
+  }
+  assert.equal(classifyCiChanges(['apps/desktop/scripts/build-inputs.test.mjs']).checks, true);
+  assert.equal(classifyCiChanges(['ui/src/components/App.test.tsx']).web, true);
+  assert.equal(needsNativePackaging(['apps/desktop/scripts/build-inputs.mjs']), true);
+});

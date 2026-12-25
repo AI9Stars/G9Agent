@@ -108,7 +108,7 @@ contextBridge.exposeInMainWorld("g9agentDesktop", {
   },
   retryRuntime: () => ipcRenderer.invoke("g9agent:retry-runtime"),
   openRuntimeLog: () => ipcRenderer.invoke("g9agent:open-runtime-log"),
-  pickFolder: () => ipcRenderer.invoke("g9agent:pick-folder"),
+  pickFolder: (initialPath?: string) => ipcRenderer.invoke('g9agent:pick-folder', initialPath) as Promise<string | null>,
   pickSshIdentity: () => ipcRenderer.invoke('g9agent:pick-ssh-identity') as Promise<string | null>,
   openDirectory: (directory: string) => ipcRenderer.invoke('g9agent:open-directory', directory) as Promise<boolean>,
   pickFiles: (request: FilePickerRequest) => ipcRenderer.invoke('g9agent:pick-files', request) as Promise<FilePickerResult>,

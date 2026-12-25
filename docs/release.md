@@ -96,6 +96,12 @@ Both Windows installers include both workers and their licenses. Each native
 build checks the renderer manifest and worker checksums before packaging.
 Only Windows installers and their update metadata are published.
 
+The shared [build filters](../apps/desktop/scripts/build-inputs.mjs) exclude
+developer guides and test fixtures from release detection. Runtime skills,
+plugin Markdown and production files moved into test directories still count.
+Manual Windows Release dispatches force a build. Desktop runtime staging
+excludes compiled tests, Web test helpers, source maps and type declarations.
+
 The Web test job uses separate client/jsdom and server/Node Vitest projects.
 They collect `ui/src` and `ui/server`; Playwright E2E tests use their own runner.
 Desktop updater tests run in the Desktop checks job with desktop dependencies.

@@ -3,6 +3,7 @@ import type { G9AgentToolDefinition } from "../protocol/types.js";
 import { G9AgentToolRuntimeError } from "../protocol/errors.js";
 import { NodeShellCommandRunner, type G9AgentCommandRunner } from "./bash/commandRunner.js";
 import { classifyBashPermission, isReadOnlyShellCommand } from "./bash/permissions.js";
+import { diagnoseTempPathFailure } from "../../runtime/tempPathDiagnostic.js";
 
 export type BashInput = {
   command: string;
@@ -152,8 +153,11 @@ export function createBashTool(options?: CreateBashToolOptions): G9AgentToolDefi
       }
 
       if (result.exitCode !== 0) {
-        const summary = formatShellFailure(command, result);
-        const diagnostic = formatShellFailureDiagnostic(result);
+        const pathDiagnostic = await diagnoseTempPathFailure(result.stderr, { cwd: context.cwd, env });
+        const summary = formatShellFailure(command, result) +
+          (pathDiagnostic ? `\n\n${pathDiagnostic.message}` : "");
+        const diagnostic = formatShellFailureDiagnostic(result) +
+          (pathDiagnostic ? `\n- windows_temp_path: ${JSON.stringify(pathDiagnostic)}` : "");
         throw new G9AgentToolRuntimeError("tool_execution_failed", summary, {
           command,
           exitCode: result.exitCode,
@@ -162,6 +166,7 @@ export function createBashTool(options?: CreateBashToolOptions): G9AgentToolDefi
           stderr: result.stderr,
           timedOut: result.timedOut,
           durationMs: result.durationMs,
+          ...(pathDiagnostic ? { pathDiagnostic } : {}),
         });
       }
 

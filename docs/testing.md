@@ -8,6 +8,7 @@ Run from the repository root unless noted.
 
 | Scope | Command |
 | --- | --- |
+| Compiled backend tests | `pnpm run test:backend` after a fresh `pnpm run build` |
 | One UI/server module | `pnpm --dir ui exec vitest run <file-or-directory>` |
 | UI server / client suites | `pnpm --dir ui test:server` / `pnpm --dir ui test:client` |
 | Full UI/server regression | `pnpm --dir ui test` |
@@ -24,6 +25,8 @@ Run from the repository root unless noted.
 Changed/related selection follows import edges, not every dynamically read template, workflow, icon or plugin. Broaden checks for shared protocols, native resources, dependency locks and build inputs. Real browser acceptance belongs under ui/e2e/ and is separate from Vitest discovery.
 
 Terminal tests require Node 22 with the installed `node-pty` native module. For an explicitly authorized SSH host, run `G9AGENT_TEST_SSH_HOST=user@example.com node --import tsx --test tests/runtime/terminal-ssh.spec.ts`. This opt-in test uses the caller's SSH authentication, verifies remote shell PID/environment/directory persistence and delayed output, then exits and rejects further input. It changes only that shell's environment, working directory and terminal echo setting, creates no remote files, and skips without the environment variable. Keep host-specific output in ignored artifacts. Windows/Linux native PTY behavior must also be checked on their corresponding runners.
+
+Run the Chinese shell output regression with `pnpm --dir ui exec playwright test -c e2e/bash-encoding.config.mjs`.
 
 Run chat browser regressions with `pnpm --dir ui exec playwright test -c e2e/streaming-scroll.config.mjs`. With desktop Electron installed, set `G9AGENT_SCROLL_ELECTRON=1` and select `streaming-scroll.spec.mjs chat-media-scroll.spec.mjs chat-navigation.spec.mjs` to repeat scroll gestures, keyboard navigation, live generation/disclosure interactions and media reflow in isolated native renderer profiles. These fixtures start no application services or model providers.
 
@@ -110,4 +113,4 @@ Chromium browser for its ordinary file-input fallback. Set
 
 Record commands, outcomes and limits in the PR/CI artifacts. Put temporary screenshots, logs, request dumps and benchmark data in ignored artifacts/<topic>/ or outputs/<topic>/, never in a new tracked delivery report. The [session timeline](architecture/session-timeline.md) and [reasoning reference](reasoning-settings.md) are durable contracts, not test-run logs.
 
-Linux remote workspace tests and opt-in SSH validation are documented in [Remote workspaces](remote-workspaces.md#validation). `pnpm test:remote-worker` requires a native Worker build and never contacts a server by default.
+Linux remote workspace tests and opt-in SSH validation are documented in [Remote workspaces](remote-workspaces.md#validation). `pnpm test:remote-worker` fails if the local Worker binary is missing or not executable. The general backend suite skips these native cases when the binary is absent.

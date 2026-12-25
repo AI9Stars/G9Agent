@@ -23,9 +23,10 @@ test("snapshot policy configuration accepts only the three supported modes", () 
 });
 
 for (const policy of [undefined, "off", "warn", "strict"] as const) {
-  test(`Gateway -> real bash/Python -> file tools: ${policy ?? "default off"}`, { timeout: 30000 }, async t => {
-    const home = await mkdtemp(join(tmpdir(), "pilotdeck-snapshot-policy-"));
-    const configPath = join(home, "pilotdeck.yaml");
+  test(`Gateway -> real bash/Python -> file tools: ${policy ?? "default strict"}`, { timeout: 30000 }, async t => {
+    const strict = policy === undefined || policy === "strict";
+    const home = await mkdtemp(join(tmpdir(), "g9agent-snapshot-policy-"));
+    const configPath = join(home, "g9agent.yaml");
     await writeFile(configPath, `schemaVersion: 1
 agent: { model: test/model }
 runtime: { python: { enabled: false } }
@@ -53,13 +54,13 @@ ${policy ? `tools: { writeSnapshotPolicy: ${policy} }` : ""}
       { name: "write_file", input: { file_path: "target.txt", content: "final\n" } },
       { name: "edit_notebook", input: { notebook_path: "book.ipynb", cell_id: "cell", new_source: "print(2)" } },
       { name: "read_file", input: { file_path: "target.txt" } },
-      { name: "edit_file", input: { file_path: "target.txt", old_string: policy === "strict" ? "from-python" : "final", new_string: "refreshed" } },
+      { name: "edit_file", input: { file_path: "target.txt", old_string: strict ? "from-python" : "final", new_string: "refreshed" } },
     ];
     let step = 0;
     const local = createLocalGateway({
       pilotHome: home, projectRoot: home, builtinSkillsRoot: join(home, "skills"),
       permissionMode: "bypassPermissions",
-      env: { PATH: process.env.PATH, PILOT_HOME: home, PILOTDECK_CONFIG_PATH: configPath },
+      env: { PATH: process.env.PATH, G9AGENT_HOME: home, G9AGENT_CONFIG_PATH: configPath },
       __testModelFactory(snapshot) {
         return {
           ...createModelRuntime(snapshot.config.model),
@@ -92,7 +93,7 @@ ${policy ? `tools: { writeSnapshotPolicy: ${policy} }` : ""}
     }
     assert.equal(results.length, calls.length);
     for (let index = 0; index < results.length; index++) {
-      const rejected = policy === "strict" && [0, 3, 4, 5].includes(index);
+      const rejected = strict && [0, 3, 4, 5].includes(index);
       assert.equal(results[index]!.ok, !rejected, JSON.stringify(results[index]));
       if (rejected) assert.match(JSON.stringify(results[index]), /not been read|changed since the last read/);
     }
@@ -100,8 +101,8 @@ ${policy ? `tools: { writeSnapshotPolicy: ${policy} }` : ""}
     assert.equal(JSON.stringify(results[3]).includes("Warning: write snapshot"), policy === "warn");
     assert.equal(JSON.stringify(results[5]).includes("Warning: write snapshot"), policy === "warn");
     assert.doesNotMatch(JSON.stringify(results[7]), /Warning: write snapshot/, "fresh reads never warn");
-    assert.equal(await readFile(join(home, "target.txt"), "utf8"), policy === "strict" ? "refreshed" : "refreshed\n");
+    assert.equal(await readFile(join(home, "target.txt"), "utf8"), strict ? "refreshed" : "refreshed\n");
     const notebook = JSON.parse(await readFile(join(home, "book.ipynb"), "utf8"));
-    assert.equal([notebook.cells[0].source].flat().join(""), policy === "strict" ? "print(1)" : "print(2)");
+    assert.equal([notebook.cells[0].source].flat().join(""), strict ? "print(1)" : "print(2)");
   });
 }

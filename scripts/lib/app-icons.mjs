@@ -3,7 +3,8 @@ import sharp from 'sharp';
 
 // Match iconutil for the non-Retina 16px and 32px slots. Some macOS readers
 // interpret PNGs in the older icp4/icp5 slots as raw pixels. ICNS uses planar
-// ARGB here. Literal runs encode up to 128 samples with a length-minus-one prefix.
+// premultiplied ARGB here. Literal runs encode up to 128 samples with a
+// length-minus-one prefix.
 async function smallIconArgb(png) {
   const rgba = await sharp(png).ensureAlpha().raw().toBuffer();
   const bytes = [];
@@ -11,7 +12,11 @@ async function smallIconArgb(png) {
     for (let offset = 0; offset < rgba.length; offset += 4 * 128) {
       const count = Math.min(128, (rgba.length - offset) / 4);
       bytes.push(count - 1);
-      for (let i = 0; i < count; i++) bytes.push(rgba[offset + 4 * i + channel]);
+      for (let i = 0; i < count; i++) {
+        const pixel = offset + 4 * i;
+        const alpha = rgba[pixel + 3];
+        bytes.push(channel === 3 ? alpha : Math.round(rgba[pixel + channel] * alpha / 255));
+      }
     }
   }
   return Buffer.concat([Buffer.from('ARGB'), Buffer.from(bytes)]);

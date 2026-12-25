@@ -24,7 +24,7 @@ test("affinity requires explicit opt-in and a compatible, unambiguous routing he
     ...[[], [""], [1], "small"].map(models => ({ enabled: true, models }))]) {
     assert.throws(() => config(raw), /cacheAffinity/);
   }
-  assert.throws(() => config({ enabled: true }, { headers: { "x-pilotdeck-cache-KEY": "fixed" } }), /conflicts/);
+  assert.throws(() => config({ enabled: true }, { headers: { "x-g9agent-cache-KEY": "fixed" } }), /conflicts/);
   assert.throws(() => config({ enabled: true }, { protocol: "google" }), /does not support google/);
   const scope = { mode: "session" as const, keyFor: async () => assert.fail("unexpected identity lookup") };
   for (const provider of [config(undefined), config({ enabled: false }), config({ enabled: true, models: ["large"] })]) {
@@ -98,6 +98,6 @@ test("affinity methods are protocol-specific and never grant access outside the 
     const method = protocol === "anthropic" ? "metadata.user_id" : "prompt_cache_key";
     const provider = config({ enabled: true, models: ["small"], methods: { large: method } }, { protocol });
     assert.equal(await resolveCacheAffinity(provider, { model: "large" }, scope), undefined);
-    assert.equal((await resolveCacheHeader(provider, "small", scope))?.[0], "x-pilotdeck-cache-key");
+    assert.equal((await resolveCacheHeader(provider, "small", scope))?.[0], "x-g9agent-cache-key");
   }
 });

@@ -8,8 +8,8 @@ import type {
   ChatMessage,
   ChatRunMode,
   ClaudeWorkStatus,
-  PilotDeckWorkStatus,
-  PilotDeckPermissionSuggestion,
+  G9AgentWorkStatus,
+  G9AgentPermissionSuggestion,
   SessionPermissionGrantResult,
   SessionRuntimeState,
   PendingPermissionRequest,
@@ -85,7 +85,7 @@ type MessagesPaneProps = {
   onFileOpen?: (filePath: string, diffInfo?: unknown) => void;
   onShowSettings?: () => void;
   onGrantSessionToolPermission?: (
-    suggestion: PilotDeckPermissionSuggestion,
+    suggestion: G9AgentPermissionSuggestion,
   ) => SessionPermissionGrantResult | null | undefined;
   autoExpandTools?: boolean;
   autoScrollToBottom?: boolean;
@@ -96,7 +96,7 @@ type MessagesPaneProps = {
   pendingPermissionRequests?: PendingPermissionRequest[];
   sessionRuntimeState?: SessionRuntimeState;
   activeRunId?: string | null;
-  workingStatus?: ClaudeWorkStatus | PilotDeckWorkStatus | null;
+  workingStatus?: ClaudeWorkStatus | G9AgentWorkStatus | null;
   runMode?: ChatRunMode;
   planModeActive?: boolean;
   sessionStore?: SessionStore;
@@ -1481,7 +1481,7 @@ function activityToLiveStep(activity: ChatMessage): ProcessTraceStep {
 
 function getLiveStatusStep(
   activities: ChatMessage[],
-  workingStatus: ClaudeWorkStatus | PilotDeckWorkStatus | null | undefined,
+  workingStatus: ClaudeWorkStatus | G9AgentWorkStatus | null | undefined,
   hasPendingToolUse: boolean,
   t: (key: string, options?: Record<string, unknown>) => string,
 ): ProcessTraceStep {

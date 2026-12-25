@@ -14,40 +14,40 @@
 
 import type { BackgroundTaskRuntime } from "../../task/runtime/BackgroundTaskRuntime.js";
 import type {
-  PilotDeckBackgroundBashTask,
-  PilotDeckBackgroundTaskKind,
-  PilotDeckBackgroundTaskListFilter,
-  PilotDeckBackgroundTaskStatus,
+  G9AgentBackgroundBashTask,
+  G9AgentBackgroundTaskKind,
+  G9AgentBackgroundTaskListFilter,
+  G9AgentBackgroundTaskStatus,
 } from "../../task/protocol/types.js";
-import { PilotDeckToolRuntimeError } from "../protocol/errors.js";
+import { G9AgentToolRuntimeError } from "../protocol/errors.js";
 import type {
-  PilotDeckToolDefinition,
-  PilotDeckToolExecutionOutput,
+  G9AgentToolDefinition,
+  G9AgentToolExecutionOutput,
 } from "../protocol/types.js";
 
 export type TaskCreateInput = {
   command: string;
   agentId?: string;
-  kind?: PilotDeckBackgroundTaskKind;
+  kind?: G9AgentBackgroundTaskKind;
   lifecycle?: "service" | "finite";
 };
 
 export type TaskCreateOutput = {
   taskId: string;
-  status: PilotDeckBackgroundTaskStatus;
+  status: G9AgentBackgroundTaskStatus;
   pid?: number;
 };
 
 export type TaskListInput = {
   agentId?: string;
-  status?: PilotDeckBackgroundTaskStatus | PilotDeckBackgroundTaskStatus[];
-  kind?: PilotDeckBackgroundTaskKind;
+  status?: G9AgentBackgroundTaskStatus | G9AgentBackgroundTaskStatus[];
+  kind?: G9AgentBackgroundTaskKind;
 };
 
 export type TaskListOutput = {
   tasks: Array<
     Pick<
-      PilotDeckBackgroundBashTask,
+      G9AgentBackgroundBashTask,
       | "taskId"
       | "agentId"
       | "kind"
@@ -73,7 +73,7 @@ export type TaskOutputResult = {
   nextOffset: number;
   totalBytes: number;
   truncated: boolean;
-  status: PilotDeckBackgroundTaskStatus;
+  status: G9AgentBackgroundTaskStatus;
   exitCode?: number | null;
 };
 
@@ -96,10 +96,10 @@ export type TaskStopInput = {
 
 export type TaskStopResult = {
   taskId: string;
-  status: PilotDeckBackgroundTaskStatus;
+  status: G9AgentBackgroundTaskStatus;
 };
 
-const TERMINAL_TASK_STATUSES = new Set<PilotDeckBackgroundTaskStatus>([
+const TERMINAL_TASK_STATUSES = new Set<G9AgentBackgroundTaskStatus>([
   "completed",
   "failed",
   "cancelled",
@@ -109,7 +109,7 @@ const MAX_TASK_WAIT_TIMEOUT_MS = 600_000;
 
 function ensureRuntime(runtime: BackgroundTaskRuntime | undefined): BackgroundTaskRuntime {
   if (!runtime) {
-    throw new PilotDeckToolRuntimeError(
+    throw new G9AgentToolRuntimeError(
       "unsupported_tool",
       "task_* tools require a BackgroundTaskRuntime. Configure one via createBuiltinRegistry({ backgroundTasks: { runtime } }).",
     );
@@ -117,7 +117,7 @@ function ensureRuntime(runtime: BackgroundTaskRuntime | undefined): BackgroundTa
   return runtime;
 }
 
-function isTerminalTaskStatus(status: PilotDeckBackgroundTaskStatus): boolean {
+function isTerminalTaskStatus(status: G9AgentBackgroundTaskStatus): boolean {
   return TERMINAL_TASK_STATUSES.has(status);
 }
 
@@ -159,7 +159,7 @@ export function formatTaskWaitText(data: TaskWaitResult, requestedOffset: number
 
 export function createTaskCreateTool(
   runtime?: BackgroundTaskRuntime,
-): PilotDeckToolDefinition<TaskCreateInput, TaskCreateOutput> {
+): G9AgentToolDefinition<TaskCreateInput, TaskCreateOutput> {
   return {
     name: "task_create",
     aliases: ["TaskCreate"],
@@ -194,12 +194,12 @@ export function createTaskCreateTool(
     isReadOnly: () => false,
     isConcurrencySafe: () => true,
     isDestructive: () => true,
-    execute: async (input, context): Promise<PilotDeckToolExecutionOutput<TaskCreateOutput>> => {
+    execute: async (input, context): Promise<G9AgentToolExecutionOutput<TaskCreateOutput>> => {
       const rt = ensureRuntime(runtime);
       const env = context.resolveCommandEnv ? await context.resolveCommandEnv() : context.env;
       const finishCommand = input.lifecycle === "finite"
         ? await context.fileHistory?.trackCommand?.({ background: true, signal: context.abortSignal }) : undefined;
-      let task: PilotDeckBackgroundBashTask;
+      let task: G9AgentBackgroundBashTask;
       try {
         task = await rt.start({
           command: input.command,
@@ -226,7 +226,7 @@ export function createTaskCreateTool(
 
 export function createTaskListTool(
   runtime?: BackgroundTaskRuntime,
-): PilotDeckToolDefinition<TaskListInput, TaskListOutput> {
+): G9AgentToolDefinition<TaskListInput, TaskListOutput> {
   return {
     name: "task_list",
     aliases: ["TaskList"],
@@ -253,9 +253,9 @@ export function createTaskListTool(
     },
     isReadOnly: () => true,
     isConcurrencySafe: () => true,
-    execute: async (input): Promise<PilotDeckToolExecutionOutput<TaskListOutput>> => {
+    execute: async (input): Promise<G9AgentToolExecutionOutput<TaskListOutput>> => {
       const rt = ensureRuntime(runtime);
-      const filter: PilotDeckBackgroundTaskListFilter = {
+      const filter: G9AgentBackgroundTaskListFilter = {
         agentId: input.agentId,
         status: input.status,
         kind: input.kind,
@@ -304,7 +304,7 @@ function formatTaskListText(tasks: TaskListOutput["tasks"]): string {
 
 export function createTaskOutputTool(
   runtime?: BackgroundTaskRuntime,
-): PilotDeckToolDefinition<TaskOutputInput, TaskOutputResult> {
+): G9AgentToolDefinition<TaskOutputInput, TaskOutputResult> {
   return {
     name: "task_output",
     aliases: ["TaskOutput"],
@@ -333,11 +333,11 @@ export function createTaskOutputTool(
     maxResultBytes: 200_000,
     isReadOnly: () => true,
     isConcurrencySafe: () => true,
-    execute: async (input): Promise<PilotDeckToolExecutionOutput<TaskOutputResult>> => {
+    execute: async (input): Promise<G9AgentToolExecutionOutput<TaskOutputResult>> => {
       const rt = ensureRuntime(runtime);
       const task = rt.get(input.taskId);
       if (!task) {
-        throw new PilotDeckToolRuntimeError(
+        throw new G9AgentToolRuntimeError(
           "invalid_tool_input",
           `Unknown taskId: ${input.taskId}`,
         );
@@ -363,7 +363,7 @@ export function createTaskOutputTool(
 
 export function createTaskWaitTool(
   runtime?: BackgroundTaskRuntime,
-): PilotDeckToolDefinition<TaskWaitInput, TaskWaitResult> {
+): G9AgentToolDefinition<TaskWaitInput, TaskWaitResult> {
   return {
     name: "task_wait",
     aliases: ["TaskWait"],
@@ -417,11 +417,11 @@ export function createTaskWaitTool(
       }
       return { ok: true, input };
     },
-    execute: async (input, context): Promise<PilotDeckToolExecutionOutput<TaskWaitResult>> => {
+    execute: async (input, context): Promise<G9AgentToolExecutionOutput<TaskWaitResult>> => {
       const rt = ensureRuntime(runtime);
       const task = rt.get(input.taskId);
       if (!task) {
-        throw new PilotDeckToolRuntimeError(
+        throw new G9AgentToolRuntimeError(
           "invalid_tool_input",
           `Unknown taskId: ${input.taskId}`,
         );
@@ -432,13 +432,13 @@ export function createTaskWaitTool(
         abortSignal: context.abortSignal,
       });
       if (!waited) {
-        throw new PilotDeckToolRuntimeError(
+        throw new G9AgentToolRuntimeError(
           "invalid_tool_input",
           `Unknown taskId: ${input.taskId}`,
         );
       }
       if (waited.outcome === "aborted") {
-        throw new PilotDeckToolRuntimeError(
+        throw new G9AgentToolRuntimeError(
           "tool_aborted",
           `task_wait aborted before task ${input.taskId} finished.`,
         );
@@ -465,7 +465,7 @@ export function createTaskWaitTool(
 
 export function createTaskStopTool(
   runtime?: BackgroundTaskRuntime,
-): PilotDeckToolDefinition<TaskStopInput, TaskStopResult> {
+): G9AgentToolDefinition<TaskStopInput, TaskStopResult> {
   return {
     name: "task_stop",
     aliases: ["TaskStop"],
@@ -489,11 +489,11 @@ export function createTaskStopTool(
     isReadOnly: () => false,
     isConcurrencySafe: () => true,
     isDestructive: () => true,
-    execute: async (input): Promise<PilotDeckToolExecutionOutput<TaskStopResult>> => {
+    execute: async (input): Promise<G9AgentToolExecutionOutput<TaskStopResult>> => {
       const rt = ensureRuntime(runtime);
       const task = rt.get(input.taskId);
       if (!task) {
-        throw new PilotDeckToolRuntimeError(
+        throw new G9AgentToolRuntimeError(
           "invalid_tool_input",
           `Unknown taskId: ${input.taskId}`,
         );

@@ -49,7 +49,7 @@ method the receiving service understands.
 
 Use `metadata.user_id` only with gateways that explicitly route on that field.
 It normally identifies a user. It does not enable Anthropic prompt caching or
-change `cache_control`. PilotDeck preserves existing `metadata.user_id` and
+change `cache_control`. G9Agent preserves existing `metadata.user_id` and
 `prompt_cache_key` values. It never adds a second method as a fallback.
 Google has no affinity setting. Switching protocols retains compatible methods
 and disables incompatible selections.
@@ -65,7 +65,7 @@ cacheAffinity:
   models: [small, large]
   methods:
     small: prompt_cache_key
-  header: X-PilotDeck-Cache-Key
+  header: X-G9Agent-Cache-Key
 ```
 
 Omitting `models` enables every model on an enabled provider. A supplied list
@@ -89,7 +89,7 @@ protocol, base URL and model. Retries, tool follow-ups and resumed turns reuse i
 An intact live summary may borrow the existing route. Projected summaries,
 title generation, classifiers and probes receive no automatic key.
 
-Use `NODE_DEBUG=pilotdeck-cache` to inspect key creation, restoration and
+Use `NODE_DEBUG=g9agent-cache` to inspect key creation, restoration and
 reuse locally. These events omit keys, paths and prompts. Only reported cache
 reads measure reuse. A stable key cannot guarantee an available replica or
 an identical token prefix.

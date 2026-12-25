@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="400" viewBox="0 0 800 200">
+  <title>九格智能体</title>
+  <svg x="12" y="8" width="184" height="184" viewBox="0 0 280 280">
+  <defs>
+    <linearGradient id="ring" x1="0" y1="0" x2=".85" y2="1">
+      <stop stop-color="#0022d7"/><stop offset=".58" stop-color="#025bff"/><stop offset="1" stop-color="#0021ec"/>
+    </linearGradient>
+    <linearGradient id="front" x1=".7" y1="0" x2=".45" y2="1">
+      <stop stop-color="#0018de"/><stop offset=".54" stop-color="#003dff"/><stop offset="1" stop-color="#0026e4"/>
+    </linearGradient>
+    <linearGradient id="back" x1=".12" y1="0" x2=".83" y2=".9">
+      <stop stop-color="#16aeff"/><stop offset=".55" stop-color="#007aff"/><stop offset="1" stop-color="#0434ff"/>
+    </linearGradient>
+    <linearGradient id="fold" x1=".75" y1="0" x2=".34" y2="1">
+      <stop stop-color="#41c6ff"/><stop offset=".39" stop-color="#219dff"/>
+      <stop offset=".75" stop-color="#005dff"/><stop offset="1" stop-color="#0022d8"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#ring)" fill-rule="evenodd" d="M275 140a136 136 0 1 1-272 0 136 136 0 1 1 272 0ZM80 119Q80 81 118 81H172Q209 81 209 119V170Q209 207 172 207H118Q80 207 80 170Z"/>
+  <path fill="url(#back)" d="M12 189A136 136 0 0 1 219 30L160 76C136 78 112 83 94 89C55 107 25 148 12 189Z"/>
+  <path fill="url(#fold)" d="M75 100C111 75 165 65 219 30C251 10 277 13 277 41C277 94 244 147 198 197Q209 185 209 166V119Q209 81 172 81H127Q107 81 75 100Z"/>
+  <path fill="url(#front)" d="M91 267C169 218 244 145 266 92A136 136 0 0 1 91 267Z"/>
+</svg>
+  <svg x="229" y="45" width="559" height="110" viewBox="0 0 522 100">
+    <path fill="none" stroke="#0a1c40" stroke-width="11.6" stroke-linecap="round" stroke-linejoin="round" d="M11 30H68Q72 30 72 34V79Q72 89 82 89H84Q92 89 93 76 M39 10C39 51 35 72 9 89 M111 31H136M125 10V90M124 36L108 67M127 43L139 55M165 10Q160 23 151 31M163 18H193Q183 41 147 52M158 28Q169 45 198 51M153 65H192V89H153Z M232 10L224 20M229 15H257M242 16V24Q242 41 217 46M217 32H260M242 32L257 45M273 15H303V44H273Z M226 59H297V90H226Z M227 74H296 M343 10L325 30L364 27L354 15 M329 90V45H360V85Q360 90 351 90 M330 60H359 M330 74H359 M379 10V37Q379 43 385 43H400Q407 43 407 35 M379 24L404 13 M379 55V82Q379 89 386 89H400Q408 89 408 80 M379 70L405 58 M447 10Q440 30 427 46 M440 32V90 M458 29H513 M486 10V90 M482 30Q472 55 454 70 M490 30Q501 56 515 69 M470 73H500"/>
+  </svg>
+</svg>

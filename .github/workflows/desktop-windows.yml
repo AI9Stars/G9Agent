@@ -1,35 +1,292 @@
 name: Windows
 
 on:
-  workflow_dispatch:
+  workflow_call:
     inputs:
       release_date:
-        description: Optional YYYY-MM-DD release date
+        description: Release date in YYYY-MM-DD (Asia/Shanghai)
         required: false
+        default: ""
         type: string
       revision:
         description: Zero-based same-day build revision
+        required: false
         default: "0"
         type: string
-      require_windows_signing:
-        description: Require Certum cloud signing (main branch only)
-        default: true
-        type: boolean
 
 permissions:
   contents: read
 
-jobs:
-  assets:
-    uses: ./.github/workflows/desktop-assets.yml
-    with:
-      release_date: ${{ inputs.release_date }}
-      revision: ${{ inputs.revision || '0' }}
+concurrency:
+  group: windows-build-${{ github.run_id }}-${{ github.run_attempt }}
+  cancel-in-progress: false
 
-  package:
-    needs: assets
-    uses: ./.github/workflows/desktop-package-windows.yml
-    with:
-      release_date: ${{ needs.assets.outputs.release_date }}
-      revision: ${{ inputs.revision || '0' }}
-      require_windows_signing: ${{ inputs.require_windows_signing }}
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  CSC_IDENTITY_AUTO_DISCOVERY: "false"
+  G9AGENT_UPDATE_REPOSITORY: ${{ github.repository }}
+
+jobs:
+  # Linux workers are payloads for SSH workspaces in each Windows installer.
+  worker:
+    name: Remote worker ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+      - name: Install Gateway test dependencies
+        run: pnpm install --frozen-lockfile --filter g9agent...
+      - run: node scripts/build-remote-worker.mjs ${{ matrix.arch }}
+      - name: Test packaged Worker and Gateway integration
+        env:
+          G9AGENT_TEST_WORKER_BINARY: ${{ github.workspace }}/resources/remote-worker/g9agent-worker-linux-${{ matrix.arch }}
+        run: |
+          node -e "require('node:fs').accessSync(process.env.G9AGENT_TEST_WORKER_BINARY)"
+          pnpm run test:remote-worker
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-remote-worker-${{ matrix.arch }}
+          overwrite: true
+          if-no-files-found: error
+          path: resources/remote-worker
+
+  workers:
+    name: Verify remote workers
+    needs: worker
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: desktop-remote-worker-*
+          path: artifacts/workers
+      - name: Merge platform assets
+        run: |
+          mkdir -p resources/remote-worker
+          cp artifacts/workers/*/g9agent-worker-* resources/remote-worker/
+          cp -R artifacts/workers/desktop-remote-worker-x64/{THIRD-PARTY-NOTICES.txt,RUST-LIBRARY-COPYRIGHT.html,rust-licenses} resources/remote-worker/
+          node - <<'NODE'
+          const fs = require('node:fs');
+          const manifest = {};
+          for (const arch of ['x64', 'arm64']) {
+            const input = JSON.parse(fs.readFileSync(`artifacts/workers/desktop-remote-worker-${arch}/manifest.json`, 'utf8'));
+            manifest[`linux-${arch}`] = input[`linux-${arch}`];
+          }
+          fs.writeFileSync('resources/remote-worker/manifest.json', JSON.stringify(manifest, null, 2));
+          NODE
+          node scripts/build-remote-worker.mjs --verify
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-remote-worker
+          overwrite: true
+          if-no-files-found: error
+          path: resources/remote-worker
+
+  renderer:
+    runs-on: ubuntu-24.04
+    outputs:
+      release_date: ${{ steps.metadata.outputs.release_date }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.32.1
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+      - name: Install renderer dependencies
+        run: pnpm install --frozen-lockfile --filter g9agent --filter g9agent-ui
+      - name: Set desktop release metadata
+        id: metadata
+        env:
+          G9AGENT_RELEASE_DATE: ${{ inputs.release_date }}
+          G9AGENT_RELEASE_REVISION: ${{ inputs.revision }}
+        run: node apps/desktop/scripts/set-ci-version.mjs
+      - name: Build desktop renderer
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_G9AGENT_DESKTOP_BUILD: ${{ steps.metadata.outputs.version }}
+        run: pnpm --filter g9agent-ui run build
+      - name: Verify renderer entry points and lazy loading
+        run: node scripts/check-ui-build-graph.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-renderer-${{ github.sha }}-${{ steps.metadata.outputs.version }}
+          path: ui/dist
+          include-hidden-files: true
+          if-no-files-found: error
+          overwrite: true
+
+  build:
+    needs: [workers, renderer]
+    name: ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            unpacked_dir: win-unpacked
+          - arch: arm64
+            runner: windows-11-arm
+            unpacked_dir: win-arm64-unpacked
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    env:
+      G9AGENT_DESKTOP_NODE_ARCH: ${{ matrix.arch }}
+      G9AGENT_DESKTOP_PREBUILT_UI: "true"
+      G9AGENT_RELEASE_DATE: ${{ needs.renderer.outputs.release_date }}
+      G9AGENT_RELEASE_REVISION: ${{ inputs.revision }}
+      G9AGENT_COMMIT_SHA: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 10.32.1
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.23.1
+          cache: pnpm
+
+      - name: Verify native Windows build host
+        run: node apps/desktop/scripts/check-windows-build-host.mjs ${{ matrix.arch }}
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Verify managed process ownership and crash cleanup
+        run: node --test apps/desktop/scripts/process-identity.test.mjs apps/desktop/scripts/process-scope.test.mjs
+
+      - name: Verify computer use lifecycle and pinned assets
+        run: node --test apps/desktop/scripts/computer-use.test.mjs
+
+      - name: Verify Windows tray and quit confirmation
+        run: node --test apps/desktop/scripts/desktop-lifecycle.test.mjs
+
+      - name: Verify Windows startup environments, local ports and Unicode paths
+        run: >-
+          node --test
+          apps/desktop/scripts/runtime-environment.test.mjs
+          apps/desktop/scripts/windows-node-options.test.mjs
+          apps/desktop/scripts/startup-network.test.mjs
+          apps/desktop/scripts/copy-files.test.mjs
+          apps/desktop/scripts/computer-use-extract.test.mjs
+
+      - name: Verify tray lifecycle in Electron with an isolated runtime
+        run: node apps/desktop/scripts/verify-windows-tray.cjs
+
+      - name: Compile and verify NSIS launch paths
+        run: node apps/desktop/scripts/verify-installer.cjs
+
+      - name: Verify installer extraction, commit and progress
+        run: node apps/desktop/scripts/verify-installer-payload.cjs
+
+      - name: Install, upgrade and uninstall an isolated NSIS fixture
+        run: node apps/desktop/scripts/verify-installer-e2e.cjs
+
+      - name: Set desktop release metadata
+        id: metadata
+        run: node apps/desktop/scripts/set-ci-version.mjs
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-renderer-${{ github.sha }}-${{ steps.metadata.outputs.version }}
+          path: ui/dist
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: desktop-remote-worker
+          path: resources/remote-worker
+
+      - name: Build Windows runtime
+        run: pnpm --filter g9agent-desktop run build:runtime
+
+      - name: Compile desktop sources
+        run: pnpm --filter g9agent-desktop run compile
+
+      - name: Verify updater transport and chunked downloads
+        timeout-minutes: 3
+        run: pnpm --filter g9agent-desktop exec electron scripts/verify-update-download.cjs
+
+      - name: Verify differential updates and full-download recovery
+        timeout-minutes: 4
+        run: pnpm --filter g9agent-desktop exec electron scripts/verify-differential-update.cjs
+
+      - name: Build Windows ${{ matrix.arch }} installer
+        run: pnpm --dir apps/desktop exec electron-builder --config electron-builder.config.cjs --win --${{ matrix.arch }} --publish never
+
+      - name: Verify Windows artifact
+        timeout-minutes: 5
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem 'apps/desktop/dist-electron/*-win-${{ matrix.arch }}-setup.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'Windows installer was not generated.' }
+          if ($installer.Length -le 0) { throw 'Windows installer is empty.' }
+          & 'apps/desktop/dist-electron/${{ matrix.unpacked_dir }}/resources/node/node.exe' apps/desktop/scripts/verify-windows-package.cjs 'apps/desktop/dist-electron/${{ matrix.unpacked_dir }}' '${{ matrix.arch }}' | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged runtime validation failed.' }
+          $env:ELECTRON_RUN_AS_NODE = '1'
+          & 'apps/desktop/dist-electron/${{ matrix.unpacked_dir }}/G9Agent.exe' apps/desktop/scripts/verify-updater.cjs apps/desktop/dist-electron/${{ matrix.unpacked_dir }}/resources/app.asar | Out-Host
+          if ($LASTEXITCODE -ne 0) { throw 'Packaged updater validation failed.' }
+          Remove-Item Env:ELECTRON_RUN_AS_NODE
+
+      - name: Verify packaged Pico in Electron
+        run: node apps/desktop/scripts/verify-companion.cjs "apps/desktop/dist-electron/${{ matrix.unpacked_dir }}/resources/app.asar"
+
+      - name: Verify packaged Python and Gateway environment lifecycle
+        shell: pwsh
+        env:
+          G9AGENT_PYTHON_TEST_ROOT: apps/desktop/dist-electron/${{ matrix.unpacked_dir }}/resources/python-runtime
+        run: pnpm run test:python
+
+      - name: Prepare Windows update feed
+        shell: pwsh
+        run: |
+          $feed = 'apps/desktop/dist-electron/latest-${{ matrix.arch }}.yml'
+          # Windows builds emit latest.yml; retain separate feeds per architecture.
+          Move-Item 'apps/desktop/dist-electron/latest.yml' $feed
+          if (-not (Test-Path $feed)) { throw 'Update feed was not generated.' }
+          $installer = Get-ChildItem 'apps/desktop/dist-electron/*-win-${{ matrix.arch }}-setup.exe' | Select-Object -First 1
+          if (-not (Select-String -Path $feed -SimpleMatch $installer.Name -Quiet)) { throw 'Update feed references the wrong installer.' }
+          if (-not (Test-Path 'apps/desktop/dist-electron/${{ matrix.unpacked_dir }}/resources/elevate.exe')) { throw 'Update elevation helper is missing.' }
+
+      - name: Upload Windows installer
+        uses: actions/upload-artifact@v7
+        with:
+          compression-level: 0
+          name: g9agent-desktop-windows-${{ matrix.arch }}
+          overwrite: true
+          path: |
+            apps/desktop/dist-electron/*-win-${{ matrix.arch }}-setup.exe
+            apps/desktop/dist-electron/*-win-${{ matrix.arch }}-setup.exe.blockmap
+            apps/desktop/dist-electron/latest-${{ matrix.arch }}.yml
+          if-no-files-found: error
+          retention-days: 14

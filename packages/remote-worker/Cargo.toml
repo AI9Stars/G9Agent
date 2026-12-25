@@ -1,5 +1,5 @@
 [package]
-name = "pilotdeck-worker"
+name = "g9agent-worker"
 version = "0.1.0"
 edition = "2021"
 publish = false

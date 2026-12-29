@@ -25,7 +25,7 @@ test('all supported native targets have fixed archives and hash-pinned Python 3.
 });
 
 test('Windows verification rejects missing or incorrect app-local VC++ libraries before running Python', t => {
-  const root = mkdtempSync(join(tmpdir(), 'pilotdeck-msvcp-'));
+  const root = mkdtempSync(join(tmpdir(), 'g9agent-msvcp-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'python'));
   writeFileSync(join(root, 'manifest.json'), JSON.stringify({
@@ -45,7 +45,7 @@ test('archive integrity rejects tampering before extraction', () => {
 });
 
 test('runtime inputs overlap and both must finish successfully before staging', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'pilotdeck-runtime-inputs-'));
+  const root = mkdtempSync(join(tmpdir(), 'g9agent-runtime-inputs-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   mkdirSync(join(root, 'scripts'));
   const script = join(root, 'scripts', 'prepare-python.mjs');
@@ -72,7 +72,7 @@ test('runtime inputs overlap and both must finish successfully before staging', 
 });
 
 test('Python archive cache reuses only verified downloads and repairs bad entries', async t => {
-  const root = mkdtempSync(join(tmpdir(), 'pilotdeck-python-cache-'));
+  const root = mkdtempSync(join(tmpdir(), 'g9agent-python-cache-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const cache = join(root, 'cache');
   const asset = { name: 'uv.zip', sha256: createHash('sha256').update('valid').digest('hex') };

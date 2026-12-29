@@ -4,11 +4,11 @@ import { useTranslation } from 'react-i18next';
 import { projectDisplayName } from '../../../../lib/customNames';
 import { isGeneralProject } from '../../../app-shell/appShellSelection';
 import type { SettingsProject } from '../../shared/types';
-import { usePilotDeckConfig } from '../../../../hooks/usePilotDeckConfig';
-import type { PilotDeckSettings } from '../../../chat/types/types';
+import { useG9AgentConfig } from '../../../../hooks/useG9AgentConfig';
+import type { G9AgentSettings } from '../../../chat/types/types';
 import {
-  PILOTDECK_SETTINGS_KEY, fetchPilotDeckPermissionSettings,
-  safeLocalStorage, savePilotDeckPermissionSettings,
+  G9AGENT_SETTINGS_KEY, fetchG9AgentPermissionSettings,
+  safeLocalStorage, saveG9AgentPermissionSettings,
 } from '../../../chat/utils/chatStorage';
 import { ConfigSaveError } from '../../shared/view';
 import { GeneralSelectControl, GeneralSettingRow, GeneralSettingsIcon } from '../../shared/view/GeneralSettingsPrimitives';
@@ -19,9 +19,9 @@ import './privacy.css';
 
 export default function PrivacySections({ title, projects = [] }: { title: string; projects?: SettingsProject[] }) {
   const { t } = useTranslation('settings');
-  const { raw, commitRaw, loading, saving: savingConfig, error } = usePilotDeckConfig();
+  const { raw, commitRaw, loading, saving: savingConfig, error } = useG9AgentConfig();
   const [projectKey, setProjectKey] = useState('');
-  const [settings, setSettings] = useState<PilotDeckSettings | null>(null);
+  const [settings, setSettings] = useState<G9AgentSettings | null>(null);
   const [loadState, setLoadState] = useState<'loading' | 'failed' | 'ready'>('loading');
   const writing = useRef(false);
   const [attempt, setAttempt] = useState(0);
@@ -35,23 +35,23 @@ export default function PrivacySections({ title, projects = [] }: { title: strin
       if (writing.current) return;
       const request = ++revision;
       setLoadState('loading');
-      fetchPilotDeckPermissionSettings().then(next => {
+      fetchG9AgentPermissionSettings().then(next => {
         if (request !== revision) return;
-        safeLocalStorage.setItem(PILOTDECK_SETTINGS_KEY, JSON.stringify(next));
+        safeLocalStorage.setItem(G9AGENT_SETTINGS_KEY, JSON.stringify(next));
         setSettings(next);
         setLoadState('ready');
       }).catch(() => { if (request === revision) setLoadState('failed'); });
     };
     refresh();
     const onStorage = (event: StorageEvent) => {
-      if (event.key === PILOTDECK_SETTINGS_KEY) refresh();
+      if (event.key === G9AGENT_SETTINGS_KEY) refresh();
     };
     window.addEventListener('storage', onStorage);
-    window.addEventListener('pilotdeck-settings-changed', refresh);
+    window.addEventListener('g9agent-settings-changed', refresh);
     return () => {
       revision++;
       window.removeEventListener('storage', onStorage);
-      window.removeEventListener('pilotdeck-settings-changed', refresh);
+      window.removeEventListener('g9agent-settings-changed', refresh);
     };
   }, [attempt]);
 
@@ -114,7 +114,7 @@ export default function PrivacySections({ title, projects = [] }: { title: strin
           globalRules={settings} autoReview={settings.mode === 'autoReview'}
           fullAccess={settings.skipPermissions} busy={saving || loadState !== 'ready'}
           onSave={rules => save(async () => {
-            setSettings(await savePilotDeckPermissionSettings(projectKey ? {
+            setSettings(await saveG9AgentPermissionSettings(projectKey ? {
               ...rules, projectKey, previousProjectRules: settings.projectRules?.[projectKey] ?? null,
             } : rules));
           })}

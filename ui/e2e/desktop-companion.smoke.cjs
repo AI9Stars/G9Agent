@@ -5,7 +5,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { setTimeout: wait } = require('node:timers/promises');
 
-const archive = process.env.PILOTDECK_PICO_ARCHIVE;
+const archive = process.env.G9AGENT_PICO_ARCHIVE;
 const desktop = archive || path.resolve(__dirname, '../../apps/desktop');
 const { createDesktopCompanion } = require(path.join(desktop, 'dist', 'desktopCompanion.js'));
 const root = app.commandLine.getSwitchValue('user-data-dir');
@@ -32,22 +32,22 @@ process.on('unhandledRejection', finish);
 setTimeout(() => finish(new Error('Timed out')), 60000).unref();
 app.whenReady().then(async () => {
   const appearance = { language: 'zh-CN', themeMode: 'system' };
-  ipcMain.on('pilotdeck:get-appearance', event => { event.returnValue = appearance; });
-  ipcMain.on('pilotdeck:get-window-state', event => { event.returnValue = { dark: false, fullscreen: false }; });
+  ipcMain.on('g9agent:get-appearance', event => { event.returnValue = appearance; });
+  ipcMain.on('g9agent:get-window-state', event => { event.returnValue = { dark: false, fullscreen: false }; });
   const main = new BrowserWindow({ show: false, frame: false, width: 120, height: 80,
     webPreferences: { sandbox: false, nodeIntegration: false, contextIsolation: true,
       preload: path.join(desktop, 'dist', 'preload.js') } });
   await main.loadURL('data:text/html,<body>Test</body>');
   const call = code => main.webContents.executeJavaScript(code);
-  const enable = value => call(`pilotdeckDesktop.companionEnabled(${value})`);
-  const publish = activity => call(`pilotdeckDesktop.publishCompanion(${JSON.stringify(activity)})`);
+  const enable = value => call(`g9agentDesktop.companionEnabled(${value})`);
+  const publish = activity => call(`g9agentDesktop.publishCompanion(${JSON.stringify(activity)})`);
   let opened;
   const companion = createDesktopCompanion({
     main: () => main, appearance: () => appearance,
     authorize(event) { assert.equal(event.sender, main.webContents); },
     refreshTray() {}, navigate: async (sessionId, scope) => { opened = { sessionId, scope }; },
   });
-  await call(`pilotdeckDesktop.onCompanionSubmit((text, scope) => {
+  await call(`g9agentDesktop.onCompanionSubmit((text, scope) => {
     window.submission = { text, scope, count: (window.submission?.count || 0) + 1 };
     return true;
   }); true`);
@@ -93,6 +93,13 @@ app.whenReady().then(async () => {
   assert(!main.isVisible());
   assert.equal(await run("typeof require"), 'undefined');
   assert.equal(await run("document.querySelector('b').textContent"), '1');
+  await until(() => pet.webContents.getTitle() === '九格智能体 · Pico', 'Chinese companion title');
+  for (const [language, title] of [['en', 'G9Agent · Pico'], ['zh-CN', '九格智能体 · Pico']]) {
+    appearance.language = language;
+    companion.publish();
+    await until(() => pet.webContents.getTitle() === title, language + ' companion title');
+  }
+  observations.localizedTitle = true;
   await capture('home');
   if (process.platform === 'win32' || process.platform === 'darwin') {
     const ignore = pet.setIgnoreMouseEvents.bind(pet);
@@ -113,7 +120,7 @@ app.whenReady().then(async () => {
   assert.equal(await run("document.querySelectorAll('#list .open').length"), 2);
   assert(!await visible('#read-all'));
   await capture('activity');
-  await call(`window.readRequests = []; pilotdeckDesktop.onCompanionRead((results, scope) =>
+  await call(`window.readRequests = []; g9agentDesktop.onCompanionRead((results, scope) =>
     window.readRequests.push({results, scope})); true`);
   const ready = { sessionId: 'result', status: 'completed', title: '查询北京今日天气', unreadId: 'r1' };
   const failed = { sessionId: 'failed', status: 'error', title: '导出周报', unreadId: 'error:r2' };

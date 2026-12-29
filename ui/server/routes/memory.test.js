@@ -1,6 +1,6 @@
 import express from 'express';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { resolveMemoryScheduleConfig } from '../services/pilotdeckConfig.js';
+import { resolveMemoryScheduleConfig } from '../services/g9agentConfig.js';
 
 const nativeFetch = globalThis.fetch;
 
@@ -13,11 +13,11 @@ describe('memory clear route', () => {
   it('returns a dashboard snapshot after clearing all memory with project context', async () => {
     const { request, clearAllMemoryData, getMemoryServiceForRequest } = await createMemoryApp();
 
-    const result = await request('/api/memory/clear?projectPath=/tmp/pilotdeck-project', {
+    const result = await request('/api/memory/clear?projectPath=/tmp/g9agent-project', {
       method: 'POST',
       body: JSON.stringify({
         scope: 'all_memory',
-        projectPath: '/tmp/pilotdeck-project',
+        projectPath: '/tmp/g9agent-project',
       }),
     });
 
@@ -71,9 +71,9 @@ describe('memory settings route', () => {
   it('reads and edits nested schedule settings without leaving stale Gateway values', async () => {
     const { request, getConfig } = await createMemorySettingsApp({ memory: { enabled: true,
       schedule: { reasoningMode: 'accuracy_first', autoIndexIntervalMinutes: 1, autoDreamIntervalMinutes: 0 } } });
-    const before = await request('/api/memory/settings?projectPath=/tmp/pilotdeck-project');
+    const before = await request('/api/memory/settings?projectPath=/tmp/g9agent-project');
     expect(before.body).toEqual({ reasoningMode: 'accuracy_first', autoIndexIntervalMinutes: 1, autoDreamIntervalMinutes: 0 });
-    const saved = await request('/api/memory/settings?projectPath=/tmp/pilotdeck-project', {
+    const saved = await request('/api/memory/settings?projectPath=/tmp/g9agent-project', {
       method: 'POST', body: JSON.stringify({ autoIndexIntervalMinutes: 5 }),
     });
     expect(saved.body).toEqual({ reasoningMode: 'accuracy_first', autoIndexIntervalMinutes: 5, autoDreamIntervalMinutes: 0 });
@@ -86,7 +86,7 @@ describe('memory settings route', () => {
   ])('keeps memory disabled %s', async (_label, initialConfig) => {
     const { request, getConfig } = await createMemorySettingsApp(initialConfig);
 
-    const result = await request('/api/memory/settings?projectPath=/tmp/pilotdeck-project', {
+    const result = await request('/api/memory/settings?projectPath=/tmp/g9agent-project', {
       method: 'POST',
       body: JSON.stringify({ autoIndexIntervalMinutes: 45 }),
     });
@@ -99,7 +99,7 @@ describe('memory settings route', () => {
   });
 
   it('saves answer_first reasoning mode', async () => {
-    const { request, updatePilotDeckConfig } = await createMemorySettingsApp({
+    const { request, updateG9AgentConfig } = await createMemorySettingsApp({
       memory: {
         reasoningMode: 'accuracy_first',
         autoIndexIntervalMinutes: 30,
@@ -107,18 +107,18 @@ describe('memory settings route', () => {
       },
     });
 
-    const result = await request('/api/memory/settings?projectPath=/tmp/pilotdeck-project', {
+    const result = await request('/api/memory/settings?projectPath=/tmp/g9agent-project', {
       method: 'POST',
       body: JSON.stringify({ reasoningMode: 'answer_first' }),
     });
 
     expect(result.status).toBe(200);
     expect(result.body.reasoningMode).toBe('answer_first');
-    expect(updatePilotDeckConfig).toHaveBeenCalledOnce();
+    expect(updateG9AgentConfig).toHaveBeenCalledOnce();
   });
 
   it('saves accuracy_first reasoning mode', async () => {
-    const { request, updatePilotDeckConfig } = await createMemorySettingsApp({
+    const { request, updateG9AgentConfig } = await createMemorySettingsApp({
       memory: {
         reasoningMode: 'answer_first',
         autoIndexIntervalMinutes: 30,
@@ -126,18 +126,18 @@ describe('memory settings route', () => {
       },
     });
 
-    const result = await request('/api/memory/settings?projectPath=/tmp/pilotdeck-project', {
+    const result = await request('/api/memory/settings?projectPath=/tmp/g9agent-project', {
       method: 'POST',
       body: JSON.stringify({ reasoningMode: 'accuracy_first' }),
     });
 
     expect(result.status).toBe(200);
     expect(result.body.reasoningMode).toBe('accuracy_first');
-    expect(updatePilotDeckConfig).toHaveBeenCalledOnce();
+    expect(updateG9AgentConfig).toHaveBeenCalledOnce();
   });
 
   it('rejects invalid reasoning mode without saving config', async () => {
-    const { request, updatePilotDeckConfig } = await createMemorySettingsApp({
+    const { request, updateG9AgentConfig } = await createMemorySettingsApp({
       memory: {
         reasoningMode: 'answer_first',
         autoIndexIntervalMinutes: 30,
@@ -145,14 +145,14 @@ describe('memory settings route', () => {
       },
     });
 
-    const result = await request('/api/memory/settings?projectPath=/tmp/pilotdeck-project', {
+    const result = await request('/api/memory/settings?projectPath=/tmp/g9agent-project', {
       method: 'POST',
       body: JSON.stringify({ reasoningMode: 'fast_mode' }),
     });
 
     expect(result.status).toBe(400);
     expect(result.body.error).toBe('memory.reasoningMode must be answer_first or accuracy_first');
-    expect(updatePilotDeckConfig).toHaveBeenCalledOnce();
+    expect(updateG9AgentConfig).toHaveBeenCalledOnce();
   });
 });
 
@@ -170,7 +170,7 @@ async function createMemoryApp() {
 
   const store = {
     getWorkspaceMode: vi.fn(() => 'project'),
-    getRootDir: vi.fn(() => '/tmp/pilotdeck-memory-store'),
+    getRootDir: vi.fn(() => '/tmp/g9agent-memory-store'),
     getProjectMeta: vi.fn(() => null),
   };
   const repository = {
@@ -188,8 +188,8 @@ async function createMemoryApp() {
     listDreamTraces: vi.fn(() => []),
   };
   const getMemoryServiceForRequest = vi.fn(async () => ({
-    projectPath: '/tmp/pilotdeck-project',
-    dataDir: '/tmp/pilotdeck-data',
+    projectPath: '/tmp/g9agent-project',
+    dataDir: '/tmp/g9agent-data',
     service,
   }));
 
@@ -207,19 +207,19 @@ async function createMemoryApp() {
     runManualMemoryDream: vi.fn(),
     runManualMemoryFlush: vi.fn(),
   }));
-  vi.doMock('../services/pilotdeckConfig.js', () => ({
-    readPilotDeckConfigFile: vi.fn(() => ({ config: {} })),
+  vi.doMock('../services/g9agentConfig.js', () => ({
+    readG9AgentConfigFile: vi.fn(() => ({ config: {} })),
     resolveMemoryScheduleConfig,
-    updatePilotDeckConfig: vi.fn(async (mutate) => {
+    updateG9AgentConfig: vi.fn(async (mutate) => {
       const config = {};
       await mutate(config);
       return { changed: true, config };
     }),
   }));
-  vi.doMock('../services/pilotdeckConfigReloader.js', () => ({
-    reloadPilotDeckConfig: vi.fn(async () => undefined),
+  vi.doMock('../services/g9agentConfigReloader.js', () => ({
+    reloadG9AgentConfig: vi.fn(async () => undefined),
   }));
-  vi.doMock('../services/pilotdeckConfigWatcher.js', () => ({
+  vi.doMock('../services/g9agentConfigWatcher.js', () => ({
     suppressNextWatchEvent: vi.fn(),
   }));
 
@@ -237,7 +237,7 @@ async function createMemoryApp() {
 
 async function createMemorySettingsApp(initialConfig) {
   let config = structuredClone(initialConfig);
-  const updatePilotDeckConfig = vi.fn(async (mutate) => {
+  const updateG9AgentConfig = vi.fn(async (mutate) => {
     const next = structuredClone(config);
     await mutate(next);
     config = next;
@@ -248,8 +248,8 @@ async function createMemorySettingsApp(initialConfig) {
     clearAllMemoryData: vi.fn(),
     exportAllProjectsMemoryBundle: vi.fn(),
     getMemoryServiceForRequest: vi.fn(async () => ({
-      projectPath: '/tmp/pilotdeck-project',
-      dataDir: '/tmp/pilotdeck-data',
+      projectPath: '/tmp/g9agent-project',
+      dataDir: '/tmp/g9agent-data',
       service: { repository: {} },
     })),
     getMemorySchedulerStatus: vi.fn(() => ({
@@ -262,15 +262,15 @@ async function createMemorySettingsApp(initialConfig) {
     runManualMemoryDream: vi.fn(),
     runManualMemoryFlush: vi.fn(),
   }));
-  vi.doMock('../services/pilotdeckConfig.js', () => ({
-    readPilotDeckConfigFile: vi.fn(() => ({ config })),
+  vi.doMock('../services/g9agentConfig.js', () => ({
+    readG9AgentConfigFile: vi.fn(() => ({ config })),
     resolveMemoryScheduleConfig,
-    updatePilotDeckConfig,
+    updateG9AgentConfig,
   }));
-  vi.doMock('../services/pilotdeckConfigReloader.js', () => ({
-    reloadPilotDeckConfig: vi.fn(async () => undefined),
+  vi.doMock('../services/g9agentConfigReloader.js', () => ({
+    reloadG9AgentConfig: vi.fn(async () => undefined),
   }));
-  vi.doMock('../services/pilotdeckConfigWatcher.js', () => ({
+  vi.doMock('../services/g9agentConfigWatcher.js', () => ({
     suppressNextWatchEvent: vi.fn(),
   }));
 
@@ -281,7 +281,7 @@ async function createMemorySettingsApp(initialConfig) {
 
   return {
     getConfig: () => structuredClone(config),
-    updatePilotDeckConfig,
+    updateG9AgentConfig,
     request: (path, init) => requestJson(app, path, init),
   };
 }

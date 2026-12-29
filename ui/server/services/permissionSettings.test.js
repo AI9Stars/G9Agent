@@ -6,8 +6,8 @@ import { getPermissionSettingsPath, readPermissionSettings, writePermissionSetti
 import * as runtime from '../../../src/permission/settings.ts';
 
 let env;
-beforeEach(() => { env = { PILOT_HOME: mkdtempSync(join(tmpdir(), 'pd-pref-')) }; });
-afterEach(() => rmSync(env.PILOT_HOME, { recursive: true, force: true }));
+beforeEach(() => { env = { G9AGENT_HOME: mkdtempSync(join(tmpdir(), 'pd-pref-')) }; });
+afterEach(() => rmSync(env.G9AGENT_HOME, { recursive: true, force: true }));
 
 it.each([true, false])('migrates v1 skipPermissions=%s without opting into review', skipPermissions => {
   writeFileSync(getPermissionSettingsPath(env), JSON.stringify({

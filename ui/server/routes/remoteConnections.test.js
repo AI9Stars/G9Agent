@@ -15,7 +15,7 @@ import { readConnection, registerRemoteProject, saveConnection, unregisterRemote
 import router from './remoteWorkspaces.js';
 let home, server, base, profile;
 beforeEach(async () => {
-  home = await mkdtemp(join(tmpdir(), 'pilotdeck-host-api-')); vi.stubEnv('PILOT_HOME', home);
+  home = await mkdtemp(join(tmpdir(), 'g9agent-host-api-')); vi.stubEnv('G9AGENT_HOME', home);
   profile = await saveConnection(home, { name: 'Fixture', host: 'dev.example.test', identityFile: join(home, 'key') });
   const app = express(); app.use(express.json()); app.use(router);
   server = app.listen(0, '127.0.0.1'); await new Promise(resolve => server.once('listening', resolve));

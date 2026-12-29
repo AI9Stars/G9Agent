@@ -17,8 +17,8 @@ const copy = {
     compose: 'New chat · General', activity: 'Activity', empty: 'All caught up', close: 'Close',
     markRead: 'Mark as read', readAll: 'Mark all as read',
     mini: 'Mini mode', expand: 'Show Pico', send: 'Send', placeholder: 'What can I help with?',
-    unavailable: 'Not sent. Check your connection and settings in PilotDeck.',
-    uncertain: 'Check PilotDeck before sending again.', sent: 'Sent', task: 'Conversation',
+    unavailable: 'Not sent. Check your connection and settings in G9Agent.',
+    uncertain: 'Check G9Agent before sending again.', sent: 'Sent', task: 'Conversation',
     pin: 'Pin progress', unpin: 'Unpin', pinned: 'Pinned', privacy: 'Hide task details', reveal: 'Show task details',
     starting: 'Getting started', analyzing: 'Analyzing', searching: 'Searching the web', browsing: 'Reading web pages',
     reading: 'Reading files', finding: 'Searching files', editing: 'Editing files', writing: 'Writing a file',
@@ -230,7 +230,10 @@ function render(next) {
   const selected = tasks.find(task => task.sessionId === state.featured);
   const running = tasks.filter(task => task.status === 'running').length;
   status = !activity.connected ? 'offline' : selected?.status || (running ? 'running' : 'idle');
-  document.documentElement.lang = language;
+  if (document.documentElement.lang !== language) {
+    document.documentElement.lang = language;
+    document.title = language === 'zh-CN' ? '九格智能体 · Pico' : 'G9Agent · Pico';
+  }
   document.body.classList.toggle('mini', mini);
   document.body.classList.toggle('wayland', state.wayland);
   find('#home').hidden = !home;

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 const { parse } = createRequire(new URL('../../../package.json', import.meta.url))('yaml');
 const directory = new URL('../../../.github/workflows/', import.meta.url);
@@ -37,6 +38,32 @@ test('native Windows builds use only x64 and arm64 runners without release write
   const checkout = data.jobs.build.steps.find(step => step.uses?.startsWith('actions/checkout@'));
   assert.equal(checkout.with.ref, '${{ github.sha }}');
   assert.equal(checkout.with['persist-credentials'], false);
+});
+
+test('only main saves Python archives and PRs restore the same verified inputs', () => {
+  const job = workflow('desktop-windows').jobs.build;
+  const selected = ref => job.steps.filter(step => step.with?.path?.endsWith('/python-archives')
+    && (!step.if || runInNewContext(step.if, { github: { ref } })));
+  const main = selected('refs/heads/main');
+  const pr = selected('refs/pull/123/merge');
+  assert.deepEqual(pr.map(step => step.uses), ['actions/cache/restore@v6']);
+  assert.deepEqual(main.map(step => step.uses), ['actions/cache@v6']);
+  assert.deepEqual(pr[0].with, main[0].with);
+  const build = job.steps.find(step => step.env?.G9AGENT_PYTHON_ARCHIVE_CACHE);
+  assert.equal(build.env.G9AGENT_PYTHON_ARCHIVE_CACHE, pr[0].with.path);
+  assert.ok(job.steps.indexOf(pr[0]) < job.steps.indexOf(build));
+});
+
+test('both Windows installers wait for the unsigned isolated NSIS fixture', () => {
+  const build = workflow('desktop-windows').jobs.build;
+  const index = build.steps.findIndex(step => step.run?.includes('verify-installer-e2e.cjs'));
+  assert.ok(index >= 0);
+  const fixture = build.steps[index];
+  assert.equal(fixture.if, undefined);
+  assert.equal(fixture['continue-on-error'], undefined);
+  assert.match(fixture.run, /Process\]::Start[\s\S]+run build:runtime[\s\S]+finally [\s\S]+WaitForExit\(\)/);
+  assert.match(fixture.run, /if \(\$fixture.ExitCode -ne 0\) \{ throw/);
+  assert.ok(build.steps.findIndex(step => step.run?.includes('exec electron-builder')) > index);
 });
 
 test('PR checks reuse real Windows packaging without publication or secrets', () => {
@@ -78,6 +105,7 @@ test('only the final release job can publish after both Windows architectures su
 
 test('build retry watches the renamed manual Windows release', () => {
   const retry = workflow('release-retry');
+  assert.equal(retry.permissions.checks, 'read');
   assert.deepEqual(retry.on.workflow_run.workflows, ['Windows Release']);
   assert.ok(retry.jobs.retry.if.includes("github.event.workflow_run.event == 'workflow_dispatch'"));
   assert.equal(retry.jobs.retry.if.includes('schedule'), false);

@@ -26,8 +26,13 @@ and pending-run migration behavior.
 ## Bundled Python
 
 `apps/desktop/scripts/prepare-python.mjs` builds the native `resources/python-runtime`
-payload on matching Windows, macOS and Linux x64/ARM64 hosts. `scripts/python/runtime.json`
-pins CPython 3.12 and uv release archives by SHA-256. Per-target `requirements-*.txt`
+payload on matching Windows, macOS and Linux x64/ARM64 hosts. Python preparation
+runs in a separate staging directory alongside the desktop source build.
+Both must succeed before runtime assembly. `scripts/python/runtime.json`
+pins CPython 3.12 and uv release archives by SHA-256. Windows CI
+caches only these archives per OS, architecture and pin file. Builds on `main`
+populate the shared cache. PRs only restore it. Missing or corrupt archives
+are downloaded and verified before use. Per-target `requirements-*.txt`
 lock wheel versions and hashes; source builds and runtime downloads are not used.
 `requirements.in` defines the curated direct dependencies; `packages.json` defines the
 imports and package versions validated before packaging. Keep CPython, uv and wheel
@@ -163,9 +168,11 @@ If the first attempt fails only during Windows packaging, including the shared
 renderer or worker builds,
 `.github/workflows/release-retry.yml` requests one automatic retry of failed
 jobs. Successful builds, the source SHA, date and revision are retained. Each
-architecture can replace its own Actions artifact during a retry. Preparation
-failures, publication failures, cancelled jobs and second or later attempts are
-not automatically retried. The decision appears in **Retry Release Build**.
+architecture can replace its own Actions artifact during a retry. A single
+unassigned build with no steps is eligible for retry with its dependents only
+when GitHub annotations confirm a hosted runner allocation failure. Manual
+cancellations, mixed failures involving cancellations, preparation or publication
+failures and subsequent attempts are excluded. The decision appears in **Retry Release Build**.
 
 Build scripts use `G9AGENT_RELEASE_DATE`, `G9AGENT_RELEASE_REVISION`,
 `G9AGENT_RELEASE_VERSION`, `G9AGENT_RELEASE_TAG`, and
@@ -222,6 +229,9 @@ The About page polls Electron IPC, so closing settings or stopping the Web serve
 does not interrupt an update. Normal quit does not install a cached update.
 Download failures retain running services; installation errors received before
 exit recover the runtime. Development clients cannot install updates.
+
+On each Windows host the isolated NSIS installation, upgrade and uninstall
+fixture runs alongside runtime compilation. Both must pass before packaging.
 
 PR and Release builds share `desktop-windows.yml`: real Electron NSIS transport
 checks cover slow payloads, pause/resume, cancellation/cache cleanup, redirects,

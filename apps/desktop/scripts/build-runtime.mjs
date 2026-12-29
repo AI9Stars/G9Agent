@@ -10,6 +10,7 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
+import { withPythonPreparation } from './prepare-python.mjs';
 import fileCopy from './copy-files.cjs';
 import { includeRuntimeEntry } from './build-inputs.mjs';
 import { dirname, relative, resolve } from "node:path";
@@ -518,30 +519,31 @@ function rewriteUiServerSourceImports(serverRoot) {
 }
 
 run(process.execPath, [resolve(desktopRoot, "scripts", "download-node.mjs")], desktopRoot);
-run(process.execPath, [resolve(desktopRoot, "scripts", "prepare-python.mjs")], desktopRoot);
-if (process.platform === "linux") {
-  run(process.execPath, [resolve(desktopRoot, "scripts", "prepare-electron.mjs")], desktopRoot);
-}
-run(process.execPath, [resolve(desktopRoot, "scripts", "download-cua-driver.mjs")], desktopRoot);
-assertBundledNodeRuntime();
-if (process.platform === "win32") {
-  run(process.execPath, [resolve(desktopRoot, "scripts", "download-git-bash.mjs")], desktopRoot);
-}
-
-if (process.env.G9AGENT_DESKTOP_SKIP_RUNTIME_BUILD !== "1") {
-  runPnpm(["--dir", repoRoot, "run", "build"]);
-  if (process.env.G9AGENT_DESKTOP_PREBUILT_UI === "true") {
-    // Cross-platform CI already verified the renderer for this SHA and version.
-    // The Gateway, computer use driver and native modules still build locally.
-    run(process.execPath, [resolve(repoRoot, "scripts/check-ui-build-graph.mjs")], repoRoot);
-  } else {
-    runPnpm(
-      ["--dir", repoRoot, "--filter", "g9agent-ui", "run", "build"],
-      repoRoot,
-      { ...process.env, VITE_G9AGENT_DESKTOP_BUILD: DESKTOP_BUILD },
-    );
+await withPythonPreparation(desktopRoot, () => {
+  if (process.platform === "linux") {
+    run(process.execPath, [resolve(desktopRoot, "scripts", "prepare-electron.mjs")], desktopRoot);
   }
-}
+  run(process.execPath, [resolve(desktopRoot, "scripts", "download-cua-driver.mjs")], desktopRoot);
+  assertBundledNodeRuntime();
+  if (process.platform === "win32") {
+    run(process.execPath, [resolve(desktopRoot, "scripts", "download-git-bash.mjs")], desktopRoot);
+  }
+
+  if (process.env.G9AGENT_DESKTOP_SKIP_RUNTIME_BUILD !== "1") {
+    runPnpm(["--dir", repoRoot, "run", "build"]);
+    if (process.env.G9AGENT_DESKTOP_PREBUILT_UI === "true") {
+      // Cross-platform CI already verified the renderer for this SHA and version.
+      // The Gateway, computer use driver and native modules still build locally.
+      run(process.execPath, [resolve(repoRoot, "scripts/check-ui-build-graph.mjs")], repoRoot);
+    } else {
+      runPnpm(
+        ["--dir", repoRoot, "--filter", "g9agent-ui", "run", "build"],
+        repoRoot,
+        { ...process.env, VITE_G9AGENT_DESKTOP_BUILD: DESKTOP_BUILD },
+      );
+    }
+  }
+});
 
 const sourceRequired = [
   resolve(repoRoot, "dist", "src", "cli", "g9agent.js"),

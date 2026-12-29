@@ -124,3 +124,56 @@ test('a shared build prerequisite can retry before either installer starts', asy
     assert.equal(f.calls.filter(c => c.route.startsWith('POST ')).length, 1);
   }
 });
+
+const unassigned = {
+  ...job('Windows / arm64', 'cancelled'), id: 123, runner_id: 0, runner_name: '', steps: [],
+};
+const unavailable = {
+  annotation_level: 'failure',
+  message: 'The job was not acquired by Runner of type hosted even after multiple attempts',
+};
+function allocationFixture({ cancelled = unassigned, annotations = [unavailable], extra = [], current = run } = {}) {
+  const results = jobs.filter(j => j.name !== cancelled.name && j.conclusion !== 'failure'
+    && !extra.some(replacement => replacement.name === j.name));
+  results.push(cancelled, ...extra);
+  const f = fixture({ results, current });
+  const paginate = f.github.paginate;
+  f.github.paginate = async (route, params) => {
+    if (!route.endsWith('/annotations')) return paginate(route, params);
+    f.calls.push({ route, params });
+    return annotations;
+  };
+  return f;
+}
+
+test('retries only the unassigned hosted job and its dependents when GitHub confirms allocation failure', async () => {
+  const f = allocationFixture();
+  assert.equal((await f.execute()).retried, true);
+  assert.deepEqual(f.calls[1], {
+    route: 'GET /repos/{owner}/{repo}/check-runs/{check_run_id}/annotations',
+    params: { owner: 'AI9Stars', repo: 'G9Agent', check_run_id: 123, per_page: 100 },
+  });
+  assert.match(f.calls[2].route, /runs\/{run_id}$/);
+  assert.deepEqual(f.calls.slice(3), [{
+    route: 'POST /repos/{owner}/{repo}/actions/jobs/{job_id}/rerun',
+    params: { owner: 'AI9Stars', repo: 'G9Agent', job_id: 123 },
+  }]);
+});
+
+test('never treats a manual cancellation, mixed failure or stale attempt as an allocation retry', async () => {
+  for (const options of [
+    { annotations: [] },
+    { annotations: [{ ...unavailable, annotation_level: 'notice' }] },
+    { annotations: [{ ...unavailable, message: 'The operation was canceled.' }] },
+    { cancelled: { ...unassigned, runner_id: 1 } },
+    { cancelled: { ...unassigned, steps: [{ name: 'Set up job' }] } },
+    { extra: [job('Windows / x64', 'failure')] },
+    { extra: [job('Windows / x64', 'cancelled')] },
+    { extra: [job('release', 'success')] },
+    { current: { ...run, run_attempt: 2 } },
+  ]) {
+    const f = allocationFixture(options);
+    assert.equal((await f.execute()).retried, false);
+    assert.equal(f.calls.some(c => c.route.startsWith('POST ')), false);
+  }
+});

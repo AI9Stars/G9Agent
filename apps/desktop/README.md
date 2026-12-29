@@ -56,6 +56,12 @@ The six presets use paired 12-step sRGB scales exported from the [Radix custom p
 
 Use palette tokens for interactive accents (links, selection, focus, switches, progress and primary actions), including portalled menus and dark styles. Use `--pd-accent-strong` for colored text, `--pd-accent` / `--pd-button-hover` for solid buttons with white labels, and distinct soft/hover/selected tokens for their backgrounds. Permission bypass uses a separate amber warning pair. Success, errors, Git additions/deletions, file types, chart categories, product logos, document content and terminal/syntax colors retain their meanings across accents; their foreground/background pairs must still be readable in each mode. Editor chrome follows the palette while syntax categories remain distinct.
 
+## Browser installation
+
+Browser installation defaults to first use. Set `G9AGENT_DESKTOP_PLAYWRIGHT_INSTALL_MODE=preinstall` when packaging to install ahead of time. Linux mirror and offline installs require `unzip`. The archive fixture tests also use `zip` on Linux.
+
+On Linux ARM64, the bundled Playwright uses revisioned builds. Its CLI lacks a download entry for Ubuntu 26.04 ARM64. On that release, the installer selects the compatible Ubuntu 24.04 ARM64 build unless you set `PLAYWRIGHT_HOST_PLATFORM_OVERRIDE`. The public npmmirror preset retries a missing archive (HTTP 404) on the Playwright CDN. Explicit Chrome and FFmpeg base URLs use the corresponding `builds/chromium/<revision>/` and `builds/ffmpeg/<revision>/` paths without this fallback. For offline installs, put `chromium-linux-arm64.zip` in `G9AGENT_DESKTOP_PLAYWRIGHT_ARCHIVE_DIR`. The full set also needs `chromium-headless-shell-linux-arm64.zip` and `ffmpeg-linux-arm64.zip`.
+
 ## Validation
 
 On macOS, the preload caption covers the sidebar's full top edge (or the native-controls width when collapsed). The workspace toolbar owns the remaining drag region; only session-title text and interactive controls opt out so double-click renaming and toolbar actions remain usable. Browser geometry coverage runs in `ui/e2e/desktop-drag-regions.spec.mjs`; native hit testing still requires the desktop chrome acceptance below on macOS.

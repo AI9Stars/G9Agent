@@ -36,9 +36,11 @@ test('both shards build the Gateway and run native checks once across the Window
   for (const matrix of shards) assert.ok(runsFor(matrix).includes('pnpm run build'));
   const commands = shards.flatMap(runsFor);
   for (const spec of ['runtime/temp-path-diagnostic', 'agent/turn-environment', 'tool/workspace-command-environment',
+    'tool/write-symlink-escape', 'tool/builtin/sendAttachment', 'tool/builtin/imageGeneration',
     'tool/bash-command-runner', 'tool/command-shell', 'task/background-task-runtime']) {
     assert.equal(commands.filter(run => run.includes(`dist/tests/${spec}.spec.js`)).length, 1, spec);
   }
+  assert.equal(commands.filter(run => run.includes('dist/tests/pilot/writablePaths.test.js')).length, 1);
   for (const gate of ['pnpm run test:mcp', 'pnpm run test:checkpoints', 'pnpm run test:terminal',
     'pnpm run test:remote', 'node --test apps/desktop/scripts/computer-use.test.mjs',
     'node --test dist/tests/context/product-identity.spec.js']) {

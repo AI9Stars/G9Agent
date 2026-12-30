@@ -106,7 +106,7 @@ function ensureMacSigningFallback(context) {
   if (configs.some((config) => hasOwn(config, "identity"))) return;
   if (hasPackagedSigningConfig() || hasDiscoverableMacSigningIdentity()) return;
 
-  if (process.env.PILOTDECK_DESKTOP_REQUIRE_SIGNING === "1") {
+  if (process.env.G9AGENT_DESKTOP_REQUIRE_SIGNING === "1") {
     throw new Error("A macOS signing identity is required for a desktop release build.");
   }
 
@@ -197,11 +197,6 @@ module.exports = async function afterPack(context) {
     ], { cwd: runtimeRoot, stdio: "inherit", timeout });
   }
   ensureMacSigningFallback(context);
-  if (context.electronPlatformName === 'darwin') {
-    const ignore = require('./macos-signing/timezones.cjs').timezoneSignIgnore(resourcesDir);
-    const config = context.packager._activePackConfig ?? context.packager.platformSpecificBuildOptions;
-    if (ignore) config.signIgnore = [...(config.signIgnore ?? []), ignore];
-  }
   if (context.electronPlatformName === "win32") {
     // Keep icon.png for VisualElementsManifest and package the toast image
     // alongside it so the app never writes to its installation directory.

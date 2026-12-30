@@ -16,7 +16,7 @@ export type V2Provider = {
   };
 };
 
-export type PilotDeckConfig = {
+export type G9AgentConfig = {
   approval?: { model?: string };
   runtime?: { python?: { enabled?: boolean } };
   agent?: {

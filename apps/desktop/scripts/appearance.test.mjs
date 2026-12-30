@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import fs from 'node:fs';
 import { require as requireTS } from 'tsx/cjs/api';
 
 const { normalizeAppearance, renderLoadingHtml, startupText } = requireTS('../src/appearance.ts', import.meta.url);
@@ -20,6 +21,17 @@ test('startup UI translates controls without exposing technical details while lo
   assert.match(light, /data-theme="light"/);
   assert.match(light, />Restart<\/button>/);
   assert.match(light, /prefers-color-scheme:\s*dark/);
+});
+
+test('native startup embeds the supplied logo with the fixed Chinese wordmark and ASCII log filename', () => {
+  const logo = fs.readFileSync(new URL('../../../ui/public/logo-256.png', import.meta.url)).toString('base64');
+  const html = renderLoadingHtml({ language: 'en', themeMode: 'light' }, false, logo);
+  assert.ok(html.includes(`src="data:image/png;base64,${logo}"`));
+  assert.match(html, /<title>九格智能体<\/title><path/);
+  assert.match(renderLoadingHtml({ language: "zh-CN", themeMode: "light" }, false, logo), /<title>九格智能体<\/title><path/);
+  assert.match(html, /justify-content:center/);
+  assert.match(html, /white-space:nowrap/);
+  assert.match(html, /a\.download='G9Agent-runtime\.log'/);
 });
 test('custom startup canvas is validated and dark startup uses the shared charcoal canvas', () => {
   const appearance = normalizeAppearance({ language: 'en', themeMode: 'light', lightAppearance: { preset: 'rose' } });
@@ -45,17 +57,17 @@ test('native startup script preserves progress and presents the classified cause
   assert.doesNotMatch(html, /\x08/);
   const nodes = new Map();
   const get = id => {
-    if (!nodes.has(id)) nodes.set(id, { textContent: '', style: { setProperty() {} }, dataset: {}, classList: { toggle() {} }, parentElement: { setAttribute() {} }, addEventListener() {}, getBoundingClientRect() {} });
+    if (!nodes.has(id)) nodes.set(id, { textContent: '', setAttribute() {}, style: { setProperty() {} }, dataset: {}, classList: { toggle() {} }, parentElement: { setAttribute() {} }, addEventListener() {}, getBoundingClientRect() {} });
     return nodes.get(id);
   };
   let update;
   const desktop = { onRuntimeStatus(callback) { update = callback; }, getRuntimeStatus() { return { phase: 'gateway', progress: 78 }; } };
-  const browser = { pilotdeckDesktop: desktop };
+  const browser = { g9agentDesktop: desktop };
   // This is our generated template's script, not an HTML sanitization routine.
   const start = html.indexOf('<script>');
   const end = html.lastIndexOf('</script>');
   assert.ok(start >= 0 && end > start);
-  new Function('window', 'document', html.slice(start + '<script>'.length, end))(browser, { getElementById: get, querySelector: () => get('heading') });
+  new Function('window', 'document', html.slice(start + '<script>'.length, end))(browser, { documentElement: {}, getElementById: get, querySelector: () => get('heading') });
   assert.ok(parseFloat(get('bar').style.width) >= 78 && parseFloat(get('bar').style.width) < 79);
   update({ phase: 'server', progress: 45 }); assert.ok(parseFloat(get('bar').style.width) >= 78);
   update({ phase: 'error', error: 'Error code: PD_RUNTIME_OUT_OF_MEMORY\nnative-private-stack', logPath: 'C:/logs/runtime.log' });
@@ -63,5 +75,5 @@ test('native startup script preserves progress and presents the classified cause
   assert.match(get('reason').textContent, /内存不足/);
   assert.equal(get('log').textContent, '运行日志: C:/logs/runtime.log');
   assert.ok([...nodes.values()].every(node => !node.textContent.includes('native-private-stack')));
-  browser.__pilotdeckStartupCleanup();
+  browser.__g9agentStartupCleanup();
 });

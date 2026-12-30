@@ -6,7 +6,7 @@ let desktop: Record<string, string> | undefined;
 function legacyItem(key: string) {
   try {
     if (key === 'projectSortOrder') {
-      return JSON.parse(localStorage.getItem('pilotdeck-settings') ?? '{}')?.projectSortOrder;
+      return JSON.parse(localStorage.getItem('g9agent-settings') ?? '{}')?.projectSortOrder;
     }
     const value = localStorage.getItem(key);
     if (key === 'sidebar-v2-projects-conversations-split-v2' && value === null) {
@@ -20,7 +20,7 @@ function legacyItem(key: string) {
 }
 
 export async function initializeDesktopLayout() {
-  const bridge = window.pilotdeckDesktop;
+  const bridge = window.g9agentDesktop;
   if (!bridge?.getLayout || !bridge.setLayout) return;
   try {
     const stored = normalizeLayout(await bridge.getLayout());
@@ -45,15 +45,15 @@ function writeLocal(key: string, value: string) {
     localStorage.setItem(key, value);
     return;
   }
-  const settings: unknown = JSON.parse(localStorage.getItem('pilotdeck-settings') ?? '{}');
+  const settings: unknown = JSON.parse(localStorage.getItem('g9agent-settings') ?? '{}');
   const previous = settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
-  localStorage.setItem('pilotdeck-settings', JSON.stringify({
+  localStorage.setItem('g9agent-settings', JSON.stringify({
     ...previous, projectSortOrder: value, lastUpdated: new Date().toISOString(),
   }));
 }
 
 export async function saveLayoutItem(key: string, value: string) {
-  const save = window.pilotdeckDesktop?.setLayout;
+  const save = window.g9agentDesktop?.setLayout;
   if (!save) {
     writeLocal(key, value);
     return;
@@ -73,7 +73,7 @@ export async function saveLayoutItem(key: string, value: string) {
 
 export function savePanelPreference(key: string, value: string) {
   void saveLayoutItem(key, value).catch(() => {
-    window.dispatchEvent(new CustomEvent('pilotdeck:toast', {
+    window.dispatchEvent(new CustomEvent('g9agent:toast', {
       detail: { kind: 'error', message: i18n.t('settings:saveStatus.error') },
     }));
   });

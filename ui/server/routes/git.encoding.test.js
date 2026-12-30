@@ -21,7 +21,7 @@ vi.mock('child_process', async importOriginal => ({
   },
 }));
 vi.mock('../projects.js', () => ({ extractProjectDirectory: async () => process.cwd() }));
-vi.mock('../pilotdeck-bridge.js', () => ({ runChatViaGateway: vi.fn(), getPilotDeckGateway: vi.fn() }));
+vi.mock('../g9agent-bridge.js', () => ({ runChatViaGateway: vi.fn(), getG9AgentGateway: vi.fn() }));
 vi.mock('../services/remoteGitRoutes.js', () => ({ remoteGitRoutes: (_req, _res, next) => next() }));
 import router from './git.js';
 import { getSystemGitConfig } from '../utils/gitConfig.js';

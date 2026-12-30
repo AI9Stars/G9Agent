@@ -19,22 +19,22 @@ import { createAgentProjectSessionStorage, readTranscript, replayTranscriptEntri
 import { ToolRegistry } from "../../../src/tool/registry/ToolRegistry.js";
 import { createReadFileTool } from "../../../src/tool/builtin/readFile.js";
 
-if (process.env.PILOTDECK_RUN_REAL_COMPACTION_E2E !== "1") {
-  throw new Error("Set PILOTDECK_RUN_REAL_COMPACTION_E2E=1 to allow real provider requests.");
+if (process.env.G9AGENT_RUN_REAL_COMPACTION_E2E !== "1") {
+  throw new Error("Set G9AGENT_RUN_REAL_COMPACTION_E2E=1 to allow real provider requests.");
 }
-const env = { ...(process.env.PILOTDECK_CACHE_ENV_FILE
-  ? parseEnv(readFileSync(process.env.PILOTDECK_CACHE_ENV_FILE, "utf8")) : {}), ...process.env };
+const env = { ...(process.env.G9AGENT_CACHE_ENV_FILE
+  ? parseEnv(readFileSync(process.env.G9AGENT_CACHE_ENV_FILE, "utf8")) : {}), ...process.env };
 const provider = "cache-e2e";
-const model = env.PILOTDECK_CACHE_MODEL ?? "deepseek-v4.1-flash-mb-distill";
-const url = env.PILOTDECK_CACHE_BASE_URL;
-assert.ok(url, "Set PILOTDECK_CACHE_BASE_URL explicitly or in PILOTDECK_CACHE_ENV_FILE.");
-assert.ok(env.PILOTDECK_MODEL_API_KEY ?? env.OPENAI_API_KEY, "Set PILOTDECK_MODEL_API_KEY or OPENAI_API_KEY.");
-const anchorScenario = env.PILOTDECK_CACHE_ANCHORS === "1";
-const contextLimit = Number(env.PILOTDECK_CACHE_CONTEXT_TOKENS ?? (anchorScenario ? 16_000 : 100_000));
+const model = env.G9AGENT_CACHE_MODEL ?? "deepseek-v4.1-flash-mb-distill";
+const url = env.G9AGENT_CACHE_BASE_URL;
+assert.ok(url, "Set G9AGENT_CACHE_BASE_URL explicitly or in G9AGENT_CACHE_ENV_FILE.");
+assert.ok(env.G9AGENT_MODEL_API_KEY ?? env.OPENAI_API_KEY, "Set G9AGENT_MODEL_API_KEY or OPENAI_API_KEY.");
+const anchorScenario = env.G9AGENT_CACHE_ANCHORS === "1";
+const contextLimit = Number(env.G9AGENT_CACHE_CONTEXT_TOKENS ?? (anchorScenario ? 16_000 : 100_000));
 assert.ok(Number.isSafeInteger(contextLimit) && contextLimit > 4096);
 const config = parseModelConfig({ providers: {
   [provider]: {
-    protocol: "openai", url, apiKey: env.PILOTDECK_MODEL_API_KEY ?? env.OPENAI_API_KEY,
+    protocol: "openai", url, apiKey: env.G9AGENT_MODEL_API_KEY ?? env.OPENAI_API_KEY,
     timeoutMs: 180_000,
     retry: { requestMaxRetries: 2, streamMaxRetries: 2 },
     models: { [model]: { thinking: { state: "disabled", format: "thinking-type" }, capabilities: {
@@ -42,7 +42,7 @@ const config = parseModelConfig({ providers: {
     }, multimodal: { input: ["text"] } } },
   },
 } });
-const runRoot = mkdtempSync(join(tmpdir(), "pilotdeck-cache-e2e-"));
+const runRoot = mkdtempSync(join(tmpdir(), "g9agent-cache-e2e-"));
 const rawUsages: Array<{ phase: string; usage: unknown }> = [];
 let phase = "warmup";
 const modelRuntime = createModelRuntime(config, {

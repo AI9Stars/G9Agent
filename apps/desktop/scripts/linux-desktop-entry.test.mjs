@@ -14,7 +14,8 @@ test('generated Linux launcher declares every desktop action and preserves local
     appInfo: { productName: 'G9Agent', sanitizedProductName: 'G9Agent', description: metadata.description },
     info: { metadata }, config: metadata.build,
     platformSpecificBuildOptions: metadata.build.linux,
-    executableName: metadata.desktopName, fileAssociations: [],
+    executableName: metadata.build.linux.executableName ?? metadata.build.executableName,
+    fileAssociations: [],
   };
   const text = await helper.computeDesktopEntry(metadata.build.linux);
   const sections = new Map();
@@ -27,6 +28,8 @@ test('generated Linux launcher declares every desktop action and preserves local
     }
   }
   assert.equal(sections.get('Desktop Entry').get('Icon'), metadata.desktopName);
+  assert.equal(sections.get('Desktop Entry').get('Exec').split(' ')[0], '/opt/G9Agent/g9agent-desktop');
+  assert.equal(sections.get('Desktop Entry').get('StartupWMClass'), metadata.desktopName);
   assert.ok(metadata.build.deb.depends.includes('hicolor-icon-theme'));
   const actions = sections.get('Desktop Entry').get('Actions').split(';').filter(Boolean);
   assert.deepEqual(actions, ['Uninstall']);

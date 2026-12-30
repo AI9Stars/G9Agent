@@ -139,6 +139,7 @@
       "url": "https://github.com/AI9Stars/G9Agent/releases/latest/download"
     },
     "linux": {
+      "executableName": "g9agent-desktop",
       "category": "Development",
       "icon": "resources/icons/linux",
       "maintainer": "AI9Stars <205732534+AI9Stars@users.noreply.github.com>",

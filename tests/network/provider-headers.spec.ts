@@ -8,11 +8,11 @@ import { buildProviderHeaders, complete, streamModel } from "../../src/model/str
 import { parseModelConfig } from "../../src/model/config/parseModelConfig.js";
 import type { ModelProtocol } from "../../src/model/protocol/canonical.js";
 
-const home = mkdtempSync(join(tmpdir(), "pilotdeck-request-context-"));
-const saved = { home: process.env.PILOT_HOME, mode: process.env.PILOTDECK_REQUEST_HEADERS };
-before(() => { process.env.PILOT_HOME = home; process.env.PILOTDECK_REQUEST_HEADERS = "full"; });
+const home = mkdtempSync(join(tmpdir(), "g9agent-request-context-"));
+const saved = { home: process.env.G9AGENT_HOME, mode: process.env.G9AGENT_REQUEST_HEADERS };
+before(() => { process.env.G9AGENT_HOME = home; process.env.G9AGENT_REQUEST_HEADERS = "full"; });
 after(() => {
-  for (const [key, value] of [["PILOT_HOME", saved.home], ["PILOTDECK_REQUEST_HEADERS", saved.mode]]) {
+  for (const [key, value] of [["G9AGENT_HOME", saved.home], ["G9AGENT_REQUEST_HEADERS", saved.mode]]) {
     if (value === undefined) delete process.env[key!]; else process.env[key!] = value;
   }
   rmSync(home, { recursive: true, force: true });
@@ -29,11 +29,11 @@ const responseBody = (protocol: ModelProtocol) => protocol === "google"
 
 test("configured headers override defaults case-insensitively without duplicate auth", () => {
   const provider = config("openai").providers.test;
-  provider.headers = { "User-Agent": "Enterprise/1", Authorization: "Bearer explicit", "X-PilotDeck-Version": "custom" };
+  provider.headers = { "User-Agent": "Enterprise/1", Authorization: "Bearer explicit", "X-G9Agent-Version": "custom" };
   const headers = new Headers(buildProviderHeaders(provider));
   assert.equal(headers.get("user-agent"), "Enterprise/1");
   assert.equal(headers.get("authorization"), "Bearer explicit");
-  assert.equal(headers.get("x-pilotdeck-version"), "custom");
+  assert.equal(headers.get("x-g9agent-version"), "custom");
 });
 
 for (const protocol of ["openai", "openai-responses", "anthropic", "google"] as const) {
@@ -53,13 +53,13 @@ for (const protocol of ["openai", "openai-responses", "anthropic", "google"] as 
         ...request,
         metadata: { purpose: "session_title_generation", sessionId: "private-session", turnId: "private-turn" },
       }, config(protocol, `http://127.0.0.1:${port}/v1`));
-      assert.match(String(received["user-agent"]), /PilotDeck\//);
+      assert.match(String(received["user-agent"]), /G9Agent\//);
       assert.equal(received["x-test"], "configured");
       if (protocol === "anthropic") assert.equal(received["x-api-key"], "test-key");
       else if (protocol === "google") assert.equal(received["x-goog-api-key"], "test-key");
       else assert.equal(received.authorization, "Bearer test-key");
-      assert.deepEqual(Object.keys(received).filter(name => name.startsWith("x-pilotdeck-")), []);
-      assert.doesNotMatch(body, /x-pilotdeck|private-session|private-turn|session_title_generation|requestContext/);
+      assert.deepEqual(Object.keys(received).filter(name => name.startsWith("x-g9agent-")), []);
+      assert.doesNotMatch(body, /x-g9agent|private-session|private-turn|session_title_generation|requestContext/);
       assert.equal(existsSync(join(home, "request-identity")), false);
     } finally { server.closeAllConnections(); await new Promise<void>(resolve => server.close(() => resolve())); }
   });
@@ -78,6 +78,6 @@ test("stream retries do not add attribution headers", async () => {
   assert.equal(seen.length, 2);
   for (const headers of seen) {
     assert.equal(headers.get("authorization"), "Bearer test-key");
-    assert.deepEqual([...headers.keys()].filter(name => name.startsWith("x-pilotdeck-")), []);
+    assert.deepEqual([...headers.keys()].filter(name => name.startsWith("x-g9agent-")), []);
   }
 });

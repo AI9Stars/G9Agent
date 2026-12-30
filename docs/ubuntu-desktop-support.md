@@ -1,6 +1,6 @@
 # Ubuntu desktop support
 
-PilotDeck provides architecture-matched DEB installers for Ubuntu 22.04 and later.
+G9Agent provides architecture-matched DEB installers for Ubuntu 22.04 and later.
 The build baseline and required checks below define compatibility; headless CI
 does not certify every desktop environment.
 
@@ -29,7 +29,7 @@ does not certify every desktop environment.
   release.
 - Display: support both X11/Xorg and native Wayland. Electron 42's Ozone
   selection defaults to `auto` on Linux. On a Wayland session, users can force
-  XWayland with `pilotdeck-desktop --ozone-platform=x11` if a compositor-specific
+  XWayland with `g9agent-desktop --ozone-platform=x11` if a compositor-specific
   problem occurs. Do not force X11 for everyone.
 - Background: closing the window hides it when the desktop tray is available.
   Ubuntu's top-panel AppIndicators host shows the menu to reopen or quit;
@@ -38,7 +38,7 @@ does not certify every desktop environment.
 
 ## Build and release verification
 
-1. The [Linux package workflow](../.github/workflows/desktop-package-linux.yml)
+1. The [Linux package workflow](../.github/workflows/desktop-packages.yml)
    uses native `ubuntu-22.04` (x64) and `ubuntu-22.04-arm` (arm64) runners.
    It sends the versioned checkout, verified renderer and remote Workers to a
    fresh Bullseye container with the runner's pinned Node distribution mounted
@@ -49,7 +49,7 @@ does not certify every desktop environment.
    Only the installer and matching updater feed leave the container.
    Ubuntu installs the same DEB and verifies the updater, launcher, Python
    environment, native modules, X11, Wayland, badges and companion. Run the
-   manual Linux workflow with `architecture=all` to exercise both pipelines.
+   Desktop workflow to exercise both pipelines.
    Both architectures and both feeds must pass before release. When refreshing
    the Bullseye image digest, select the multi-platform index containing both
    amd64 and arm64 images.

@@ -13,7 +13,7 @@ for (const policy of ["default", "native", "header"]) test(`gateway keeps the ${
   const home = await mkdtemp(join(tmpdir(), "pd-affinity-"));
   await mkdir(join(home, "skills"));
   await writeFile(join(home, "example.txt"), "A synthetic fixture");
-  await writeFile(join(home, "pilotdeck.yaml"), `
+  await writeFile(join(home, "g9agent.yaml"), `
 schemaVersion: 1
 agent:
   model: local/small
@@ -36,10 +36,10 @@ router:
   const titles: (string | null)[] = [];
   const options = {
     pilotHome: home, projectRoot: home, builtinSkillsRoot: join(home, "skills"),
-    env: { ...process.env, PILOT_HOME: home, PILOT_AGENT_MODEL: undefined, PILOTDECK_CONFIG_PATH: undefined },
+    env: { ...process.env, G9AGENT_HOME: home, PILOT_AGENT_MODEL: undefined, G9AGENT_CONFIG_PATH: undefined },
     __testModelFactory: (snapshot: PilotConfigSnapshot) => createModelRuntime(snapshot.config.model, {
       fetch: async (_url, init) => {
-        const route = new Headers(init?.headers).get("x-pilotdeck-cache-key");
+        const route = new Headers(init?.headers).get("x-g9agent-cache-key");
         const { model, messages, tools, stream, prompt_cache_key } = JSON.parse(String(init?.body));
         assert.ok(native ? !route : !prompt_cache_key);
         const key = native ? prompt_cache_key ?? null : route;

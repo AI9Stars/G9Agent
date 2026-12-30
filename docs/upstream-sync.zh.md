@@ -26,7 +26,7 @@ The tool rewrites tracked UTF-8 text and filenames, retaining binary bytes. The 
 - Display **九格智能体** in Chinese and **G9Agent** in English. Agent identity follows the conversation language. Keep the blue ring and the Chinese wordmark **九格智能体** in every locale. Preserve the branded README banners and existing media.
 - Use `g9agent`, `@g9agent/config`, `G9AGENT_*`, and legal `G9Agent`/`g9agent` code identifiers. Programs, installer names and default directories use ASCII. See [branding](g9agent-branding.md) for data paths.
 - Keep the identity block in default and custom prompts and built-in subagents. Preserve the current upstream tool, context, permission and delegation instructions. Identity does not change the active model/provider description.
-- Keep only the four Windows workflows. PRs run regressions and native x64/ARM64 packaging; the manual Windows Release entry point is the only publisher. Preserve Shanghai-date versions, bounded retries and unsigned packaging with checksum verification.
+- Keep only the four desktop workflows. PRs run regressions and native Windows x64 and Linux x64/arm64 DEB packaging; the manual Desktop Release entry point is the only publisher. Preserve Shanghai-date versions, bounded retries and unsigned packaging with checksum verification.
 - Keep GitHub-only desktop updates from `AI9Stars/G9Agent`, including metadata/payload validation, cancellation, pause/resume and runtime recovery. Do not restore OBS routes, mirrors, signing secrets or other platform release jobs.
 - Carry forward upstream fixes and regression coverage, including new runtime skills and test/build inputs. Accept upstream documentation consolidation without restoring obsolete task reports.
 
@@ -52,4 +52,4 @@ node scripts/rebrand-tracked-files.mjs
 
 The final rewrite preview should report zero pending files. Verify root README and original-logo blob hashes against fork `main`. Review the diff against upstream as well as against the fork; this catches accidentally discarded upstream behavior. Record actual results and platform limits in the PR, with temporary evidence under ignored `artifacts/` or `outputs/`.
 
-Run the Desktop workflow to validate native Windows x64 and ARM64 packages. Do not trigger a Release merely to test a sync. Retain the private patch branch as the next replay source; its base must be the selected upstream commit, without ancestry-only merge commits. Review the final tree against the fork's current `main` before opening the synchronization PR.
+Run the Desktop workflow to validate native Windows x64 and Linux x64/arm64 packages. Do not trigger a Release merely to test a sync. Retain the private patch branch as the next replay source; its base must be the selected upstream commit, without ancestry-only merge commits. Review the final tree against the fork's current `main` before opening the synchronization PR.

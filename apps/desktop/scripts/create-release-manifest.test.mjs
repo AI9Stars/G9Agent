@@ -79,7 +79,7 @@ test("unified release manifest links the source tag and checksummed installers",
     assert.equal(manifest.differentialUpdates, true);
     assert.deepEqual(manifest.assets.filter(a => a.format === 'blockmap').map(a => a.name).sort(),
       manifest.assets.filter(a => /\.(exe|zip)$/.test(a.name)).map(a => `${a.name}.blockmap`).sort());
-    assert.throws(() => verifyReleaseAssets(assetsDir), /Unexpected installer/);
+    assert.throws(() => verifyReleaseAssets(assetsDir), /Unexpected release files/);
     for (const feed of manifest.assets.filter(a => a.format === 'yml')) {
       const parsed = parseUpdateInfo(readFileSync(join(assetsDir, feed.name), 'utf8'), feed.name, new URL('https://example.invalid/'));
       assert.equal(parsed.version, manifest.version);
@@ -130,10 +130,22 @@ test("unified release manifest links the source tag and checksummed installers",
         { name: "G9Agent-2026.903.0-linux-arm64.deb", platform: "linux", arch: "arm64" },
       ].sort((left, right) => left.name.localeCompare(right.name)),
     );
+    // Keep historical manifest parsing above, then publish only the fork's active targets.
+    for (const asset of manifest.assets) {
+      if (asset.platform === 'darwin' || (asset.platform === 'win32' && asset.arch === 'arm64')
+        || asset.name.includes('rpm')) rmSync(join(assetsDir, asset.name));
+    }
+    assert.equal(generate().status, 0);
+    assert.deepEqual(verifyReleaseAssets(assetsDir), { installers: 3, feeds: 3 });
+    const current = spawnSync(process.execPath, [join(scriptsRoot, 'create-release-notes.mjs'), assetsDir], { encoding: 'utf8' });
+    assert.equal(current.status, 0, current.stderr);
+    assert.equal((current.stdout.match(/\[DEB\]/g) || []).length, 2);
+    assert.equal((current.stdout.match(/\[EXE\]/g) || []).length, 1);
+    assert.doesNotMatch(current.stdout, /win-arm64|\.rpm|\.dmg/);
     const disabled = generate('0');
     assert.equal(disabled.status, 0, disabled.stderr || disabled.stdout);
     assert.equal(JSON.parse(readFileSync(resolve(assetsDir, 'release.json'), 'utf8')).differentialUpdates, false);
-    assert.throws(() => verifyReleaseAssets(assetsDir), /Unexpected installer/);
+    assert.deepEqual(verifyReleaseAssets(assetsDir), { installers: 3, feeds: 3 });
   } finally {
     rmSync(assetsDir, { recursive: true, force: true });
   }

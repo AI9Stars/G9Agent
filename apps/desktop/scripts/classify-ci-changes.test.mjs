@@ -52,7 +52,7 @@ test('dependencies and routing changes exercise every selected boundary', () => 
 
 test('runtime Markdown and native updater changes retain packaging gates', () => {
   for (const file of ['skills/example/SKILL.md', 'skills/example/README.md', 'resources/runtime/prompt.md',
-    'apps/desktop/src/updates.ts', 'ui/shared/releaseArtifacts.js', '.github/workflows/release.yml', '.github/workflows/desktop-windows.yml']) {
+    'apps/desktop/src/updates.ts', 'ui/shared/releaseArtifacts.js', '.github/workflows/release.yml', '.github/workflows/desktop-packages.yml']) {
     assert.equal(classifyCiChanges([file]).packaging, true, file);
     assert.equal(classifyCiChanges([file]).checks, true, file);
   }
@@ -88,7 +88,7 @@ test('native dependencies, packaging, runtime bootstrap and release workflows re
     'pnpm-lock.yaml', 'package.json', 'ui/package.json', 'tsconfig.json', 'ui/vite.config.ts',
     'scripts/prepare-computer-use.mjs', 'ui/server/services/runtimeCoordination.js', 'ui/server/webRuntimeSupervisor.js',
     'scripts/computer-use/cua-driver.json', 'scripts/lib/mac-computer-use.mjs', 'resources/cua-driver/manifest.json', 'skills/pptx/runtime/package.json',
-    '.github/workflows/desktop-windows.yml', '.github/workflows/release.yml',
+    '.github/workflows/desktop-packages.yml', '.github/workflows/release.yml',
     'packages/remote-worker/Cargo.lock', 'scripts/build-remote-worker.mjs']) {
     assert.equal(needsNativePackaging([file]), true, file);
   }

@@ -26,7 +26,7 @@ and pending-run migration behavior.
 ## Bundled Python
 
 `apps/desktop/scripts/prepare-python.mjs` builds the native `resources/python-runtime`
-payload on matching Windows, macOS and Linux x64/ARM64 hosts. Python preparation
+payload on matching Windows x64 and Linux x64/arm64 hosts. Python preparation
 runs in a separate staging directory alongside the desktop source build.
 Both must succeed before runtime assembly. `scripts/python/runtime.json`
 pins CPython 3.12 and uv release archives by SHA-256. Windows CI
@@ -86,7 +86,7 @@ External programs such as LibreOffice and Poppler remain separate dependencies.
 Run `pnpm run test:python` after preparing a native payload. Override
 `G9AGENT_PYTHON_TEST_ROOT` to test an installed/copied payload; native checks are
 skipped only when no bundle is available in an ordinary source checkout. Desktop CI
-sets that path to the actual packaged payload on both Windows architectures.
+sets that path to the actual packaged payload on all three targets.
 Tests cover offline documents/data/plots, writable
 package isolation, real shell and MCP execution, model context, and preference changes
 during a live Gateway turn. UI checks live beside the Advanced settings component.
@@ -97,14 +97,14 @@ Pull requests run static checks, the Gateway regression suite and two Web test
 shards on Windows. Packaging runs after these checks pass. The shared workflow
 builds the renderer once per commit and desktop version. It also builds and
 tests the Linux x64 and ARM64 SSH workspace workers on native Ubuntu runners.
-Both Windows installers include both workers and their licenses. Each native
+All three installers include both workers and their licenses. Each native
 build checks the renderer manifest and worker checksums before packaging.
-Only Windows installers and their update metadata are published.
+PR jobs upload artifacts without publishing.
 
 The shared [build filters](../apps/desktop/scripts/build-inputs.mjs) exclude
 developer guides and test fixtures from release detection. Runtime skills,
 plugin Markdown and production files moved into test directories still count.
-Manual Windows Release dispatches force a build. Desktop runtime staging
+Manual Desktop Release dispatches force a build. Desktop runtime staging
 excludes compiled tests, Web test helpers, source maps and type declarations.
 
 The Web test job uses separate client/jsdom and server/Node Vitest projects.
@@ -113,18 +113,15 @@ Desktop updater tests run in the Desktop checks job with desktop dependencies.
 See [test selection and maintenance](testing.md) for local commands and
 guidance on keeping regression coverage focused.
 
-## Manual Windows release policy
+## Manual desktop release policy
 
-Open **Actions → Windows Release → Run workflow**, select `main`, and run it.
+Open **Actions → Desktop Release → Run workflow**, select `main`, and run it.
 `.github/workflows/release.yml` has only `workflow_dispatch`: there is no daily
 schedule or push-triggered release. Every manual run
 builds, even when production code has not changed. The separate **Desktop**
 workflow compiles, tests and packages desktop-related pull requests without publishing.
 
-The release builds only Windows x64 and ARM64 NSIS installers on native
-`windows-latest` and `windows-11-arm` runners. x64 is the 64-bit Intel/AMD
-version, not 32-bit x86. macOS and Linux packaging workflows and the separate
-Desktop Build entry point and non-Windows packaging commands have been removed.
+The release builds Windows x64 NSIS on `windows-latest` and Linux x64 and arm64 DEBs on native Ubuntu runners. The [DEB build](ubuntu-desktop-support.md) uses a pinned Debian 11 container for glibc 2.31 compatibility. Windows ARM64 clients remain on their last compatible release.
 
 The release date comes from the original Actions run's creation timestamp,
 converted to Asia/Shanghai once in the preparation job. Queue delays,
@@ -135,14 +132,14 @@ tags are never overwritten. The internal Electron version uses numeric SemVer:
 `v2026.10.09` maps to `2026.1009.0`, and `-r2` maps to `2026.1009.1`.
 
 All packages and the release tag use the exact `main` commit selected when the
-manual run started. Publication waits for both Windows architectures and checks
+manual run started. Publication waits for all three packages and checks
 their filenames, architecture metadata, update feeds, sizes and checksums.
 Each release contains:
 
 - `G9Agent-<version>-win-x64-setup.exe`
-- `G9Agent-<version>-win-arm64-setup.exe`
-- A matching `.exe.blockmap` for each installer
-- `latest-x64.yml` and `latest-arm64.yml`
+- `G9Agent-<version>-linux-x64.deb` (amd64) and `G9Agent-<version>-linux-arm64.deb`
+- A matching `.exe.blockmap` for Windows
+- `latest-x64.yml`, `latest-linux.yml` and `latest-linux-arm64.yml`
 - `release.json` and `SHA256SUMS.txt`
 
 The application uses the localized 九格智能体/G9Agent name. Installer metadata uses G9Agent. Download filenames
@@ -162,9 +159,9 @@ URLs from the configured canonical repository. Existing releases remain readable
 other repository identities are still rejected. Do not remove the wire alias
 while older installed clients need an upgrade path.
 
-NSIS differential packaging is enabled. Both native build artifacts must include their installer blockmaps. The release manifest records `differentialUpdates` and includes the blockmaps in its checksums; publication rejects missing, malformed or mismatched maps. `G9AGENT_DIFFERENTIAL_UPDATES=0` disables differential downloads while preserving complete published metadata and the full-download fallback.
+NSIS differential packaging is enabled. The Windows artifact must include its installer blockmap. The release manifest records `differentialUpdates` and includes the blockmaps in its checksums; publication rejects missing, malformed or mismatched maps. `G9AGENT_DIFFERENTIAL_UPDATES=0` disables differential downloads while preserving complete published metadata and the full-download fallback.
 
-If the first attempt fails only during Windows packaging, including the shared
+If the first attempt fails only during packaging, including the shared
 renderer or worker builds,
 `.github/workflows/release-retry.yml` requests one automatic retry of failed
 jobs. Successful builds, the source SHA, date and revision are retained. Each
@@ -197,12 +194,13 @@ or persistent route cache. Existing `update-route.json` files are ignored.
 
 The manifest's repository, tag, numeric version, source commit, asset names,
 sizes and SHA-256/SHA-512 checksums are validated. Only a higher version offers
-an update, and selection requires an exact Windows architecture match.
+an update, and selection requires a matching platform, architecture and package format.
 
 | Client | Payload | Compatibility feed |
 | --- | --- | --- |
 | Windows x64 | x64 setup EXE | `latest-x64.yml` |
-| Windows ARM64 | ARM64 setup EXE | `latest-arm64.yml` |
+| Linux amd64 | x64 DEB | `latest-linux.yml` |
+| Linux arm64 | arm64 DEB | `latest-linux-arm64.yml` |
 
 New clients read JSON directly through a custom electron-updater provider;
 YML feeds are generated for compatibility. The local `app-update.yml` remains
@@ -233,14 +231,13 @@ exit recover the runtime. Development clients cannot install updates.
 On each Windows host the isolated NSIS installation, upgrade and uninstall
 fixture runs alongside runtime compilation. Both must pass before packaging.
 
-PR and Release builds share `desktop-windows.yml`: real Electron NSIS transport
+PR and Release builds share `desktop-packages.yml`: real Electron NSIS transport
 checks cover slow payloads, pause/resume, cancellation/cache cleanup, redirects,
 checksum failures and a chunked transfer crossing the 30-second watchdog.
 Installer fixtures exercise install/upgrade/uninstall. Packaged verification
 loads the bundled Node runtime and native modules, checks the updater and
 exercises the Pico companion from `app.asar` in an isolated Electron profile.
-An end-user upgrade/relaunch should additionally be checked on both Windows
-architectures when changing the install lifecycle.
+An end-user upgrade/relaunch should additionally be checked on Windows x64 when changing the install lifecycle.
 
 ## GitHub credentials
 
@@ -267,7 +264,6 @@ pnpm install --frozen-lockfile
 pnpm --filter g9agent-desktop test
 # Run on a native Windows host matching the target architecture:
 pnpm --filter g9agent-desktop dist:win:x64
-pnpm --filter g9agent-desktop dist:win:arm64
 ```
 
 When a root or UI dependency used by the desktop runtime changes, update
@@ -283,9 +279,9 @@ UI manifests, or if its committed lockfile is stale.
 ## Recovery
 
 If an architecture fails, fix the build issue and rerun the failed jobs. A release
-is created only after both Windows installers and update feeds are downloaded
+is created only after all three installers and their update feeds are downloaded
 and verified. For another release on the same Shanghai date, manually start
-**Windows Release** again; the next revision is allocated automatically.
+**Desktop Release** again; the next revision is allocated automatically.
 
 ## Update regression smoke checks
 
@@ -312,7 +308,7 @@ paths using the installed templates, and checks that both use `explorer.exe`.
 It uses the builder's template working directory, stdin input, and include
 search paths, including a project path with spaces. Custom sibling includes
 must resolve from `${PROJECT_DIR}` rather than relying on the current directory.
-The Windows Release workflow builds the actual NSIS installer, validates the
+The Desktop Release workflow builds the actual NSIS installer, validates the
 packaged updater and elevation helper, and requires each architecture's update
 feed. Its installer fixture executes isolated install, upgrade, cancellation
 and uninstall flows. Native process ownership and Electron tray lifecycle
@@ -344,12 +340,10 @@ sessions/groups are outside this guarantee; this is not a general process sandbo
 inherited-group cleanup after command exit, plus native Bash background launch
 and sibling cancellation behavior on POSIX.
 The Desktop workflow runs helper and native Windows process tests before PR
-packaging; both packaging architectures also verify the bundled process helper. Windows identity lookup uses targeted .NET process queries instead
+packaging; native package jobs also verify the bundled process helper. Windows identity lookup uses targeted .NET process queries instead
 of CIM enumeration, allowing 15 seconds per query and a bounded 60-second
 bootstrap window. Shutdown retains identity checks and native Job termination;
 startup failure reports its cause before waiting for application IPC. These
 checks do not replace an actual Windows installation/upgrade test.
 
-Retained upstream RPM implementation guidance is documented in
-[RPM desktop support](redhat-desktop-support.md). This fork does not enable
-Linux packaging commands, builder targets or release workflows.
+See [DEB support](ubuntu-desktop-support.md) for native Linux build and install checks.

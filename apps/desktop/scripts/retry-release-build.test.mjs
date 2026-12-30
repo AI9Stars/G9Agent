@@ -3,14 +3,14 @@ import test from 'node:test';
 import retry from './retry-release-build.cjs';
 
 const run = {
-  id: 34277867930, name: 'Windows Release', path: '.github/workflows/release.yml',
+  id: 34277867930, name: 'Desktop Release', path: '.github/workflows/release.yml',
   head_repository: { full_name: 'AI9Stars/G9Agent' }, head_branch: 'main',
   head_sha: '17aa46d0c55b83ae1d35658971ecc1c2a1e4ce14',
   event: 'workflow_dispatch', status: 'completed', conclusion: 'failure', run_attempt: 1,
 };
 const job = (name, conclusion) => ({ name, conclusion, status: 'completed' });
 const jobs = [
-  job('detect', 'success'), job('Windows / x64', 'success'), job('Windows / arm64', 'failure'),
+  job('detect', 'success'), job('Packages / Windows x64', 'success'), job('Packages / DEB arm64', 'failure'),
   job('release', 'skipped'),
 ];
 
@@ -42,19 +42,19 @@ for (const event of ['workflow_dispatch']) {
   });
 }
 
-test('both failed Windows architectures are retried with one request', async () => {
-  const f = fixture({ results: jobs.map(j => j.name === 'Windows / x64' ? { ...j, conclusion: 'timed_out' } : j) });
+test('failed Windows and Linux packages are retried with one request', async () => {
+  const f = fixture({ results: jobs.map(j => j.name === 'Packages / Windows x64' ? { ...j, conclusion: 'timed_out' } : j) });
   assert.equal((await f.execute()).retried, true);
   assert.equal(f.calls.filter(c => c.route.startsWith('POST ')).length, 1);
 });
 
-test('retries Windows builds without retrying publication failures', async () => {
+test('retries desktop builds without retrying publication failures', async () => {
   const results = jobs;
   const f = fixture({ results });
   assert.equal((await f.execute()).retried, true);
   const failedPublication = fixture({ results: results.map(j => j.name === 'release' ? job('release', 'failure') : j) });
   assert.equal((await failedPublication.execute()).retried, false);
-  const cancelled = fixture({ results: results.map(j => j.name === 'Windows / arm64' ? job(j.name, 'cancelled') : j) });
+  const cancelled = fixture({ results: results.map(j => j.name === 'Packages / DEB arm64' ? job(j.name, 'cancelled') : j) });
   assert.equal((await cancelled.execute()).retried, false);
 });
 
@@ -78,8 +78,8 @@ for (const [name, results] of [
   ['detection failure', jobs.map(j => j.name === 'detect' ? job(j.name, 'failure') : j)],
   ['publication failure', jobs.map(j => j.name === 'release' ? job(j.name, 'failure') : j)],
   ['publication already succeeded', jobs.map(j => j.name === 'release' ? job(j.name, 'success') : j)],
-  ['cancelled sibling build', jobs.map(j => j.name === 'Windows / x64' ? job(j.name, 'cancelled') : j)],
-  ['all builds succeeded', jobs.map(j => j.name === 'Windows / arm64' ? job(j.name, 'success') : j)],
+  ['cancelled sibling build', jobs.map(j => j.name === 'Packages / Windows x64' ? job(j.name, 'cancelled') : j)],
+  ['all builds succeeded', jobs.map(j => j.name === 'Packages / DEB arm64' ? job(j.name, 'success') : j)],
   ['legacy platform failure', [...jobs, job('macOS / arm64', 'failure')]],
   ['unknown failed job', [...jobs, job('new-stage', 'failure')]],
   ['unfinished job', jobs.map(j => j.name === 'release' ? { ...j, status: 'queued' } : j)],
@@ -117,8 +117,8 @@ test('API errors remain failures instead of reporting a successful retry', async
 test('a shared build prerequisite can retry before either installer starts', async () => {
   for (const name of ['Remote worker x64', 'Remote worker arm64', 'Verify remote workers', 'renderer']) {
     const f = fixture({ results: [
-      job('detect', 'success'), job('Windows / ' + name, 'failure'),
-      job('Windows / x64', 'skipped'), job('Windows / arm64', 'skipped'), job('release', 'skipped'),
+      job('detect', 'success'), job('Packages / ' + name, 'failure'),
+      job('Packages / Windows x64', 'skipped'), job('Packages / DEB arm64', 'skipped'), job('release', 'skipped'),
     ] });
     assert.equal((await f.execute()).retried, true, name);
     assert.equal(f.calls.filter(c => c.route.startsWith('POST ')).length, 1);
@@ -126,7 +126,7 @@ test('a shared build prerequisite can retry before either installer starts', asy
 });
 
 const unassigned = {
-  ...job('Windows / arm64', 'cancelled'), id: 123, runner_id: 0, runner_name: '', steps: [],
+  ...job('Packages / DEB arm64', 'cancelled'), id: 123, runner_id: 0, runner_name: '', steps: [],
 };
 const unavailable = {
   annotation_level: 'failure',
@@ -167,8 +167,8 @@ test('never treats a manual cancellation, mixed failure or stale attempt as an a
     { annotations: [{ ...unavailable, message: 'The operation was canceled.' }] },
     { cancelled: { ...unassigned, runner_id: 1 } },
     { cancelled: { ...unassigned, steps: [{ name: 'Set up job' }] } },
-    { extra: [job('Windows / x64', 'failure')] },
-    { extra: [job('Windows / x64', 'cancelled')] },
+    { extra: [job('Packages / Windows x64', 'failure')] },
+    { extra: [job('Packages / Windows x64', 'cancelled')] },
     { extra: [job('release', 'success')] },
     { current: { ...run, run_attempt: 2 } },
   ]) {

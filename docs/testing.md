@@ -34,13 +34,13 @@ For VM renderer tests, `G9AGENT_SCROLL_ELECTRON_PATH` selects a guest-native Ele
 
 ## Pull request CI selection
 
-This fork keeps four Windows workflows. Desktop PR checks run checkpoints,
+This fork keeps four desktop workflows. Desktop PR checks run checkpoints,
 MCP and product-identity regressions, Web typechecking/builds, desktop helper
-checks, branding/localization checks and updater regressions. Native Windows
-x64 and ARM64 jobs package and validate their own installers without publishing.
-The manual Windows Release workflow is the only publisher; a separate retry
+checks, branding/localization checks and updater regressions. Native Windows x64 and Linux
+x64/arm64 jobs package and validate their own installers without publishing.
+The manual Desktop Release workflow is the only publisher; a separate retry
 workflow may repeat the first failed build once. Linux runners build and verify
-the two remote workspace binaries bundled with both Windows installers.
+the two remote workspace binaries bundled with all three installers.
 Shared cross-platform tests and sources remain available
 for local validation, with explicit platform prerequisites.
 

@@ -6,31 +6,35 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { verifyReleaseAssets } from './verify-release-assets.mjs';
+import { describeReleaseAsset, compatibilityFeeds } from '../../../ui/shared/releaseArtifacts.js';
 
-function fixture(differentialUpdates) {
+function fixture(differentialUpdates = true) {
   const directory = mkdtempSync(join(tmpdir(), 'g9agent-complete-release-'));
   const prefix = 'G9Agent-2026.1004.0';
   const assets = [];
-  function add(name, contents, platform, arch) {
+  function add(name, contents) {
     const bytes = Buffer.from(contents);
     writeFileSync(join(directory, name), bytes);
-    const asset = { name, platform, arch, size: bytes.length,
+    const asset = { name, ...describeReleaseAsset(name), size: bytes.length,
       sha256: createHash('sha256').update(bytes).digest('hex'), sha512: createHash('sha512').update(bytes).digest('base64') };
     assets.push(asset);
     return asset;
   }
-  for (const arch of ['x64', 'arm64']) {
-    const asset = add(`${prefix}-win-${arch}-setup.exe`, `Windows ${arch} installer`, 'win32', arch);
-    add(`latest-${arch}.yml`, `version: 2026.1004.0\nfiles:\n  - url: ${asset.name}\n    sha512: ${asset.sha512}\n    size: ${asset.size}\n`, 'win32', arch);
+  for (const file of ['win-x64-setup.exe', 'linux-x64.deb', 'linux-arm64.deb']) {
+    const name = `${prefix}-${file}`;
+    add(name, file);
   }
-  if (differentialUpdates !== undefined) {
-    for (const payload of [...assets].filter(a => /\.(zip|exe)$/.test(a.name))) {
-      add(`${payload.name}.blockmap`, gzipSync(JSON.stringify({ version: '2', files: [
-        { name: 'file', offset: 0, sizes: [payload.size], checksums: ['synthetic-block'] },
-      ] })), payload.platform, payload.arch);
-    }
+  const manifest = { schemaVersion: 1, artifactSchemaVersion: 1, buildTime: '2026-10-04T00:00:00Z',
+    version: '2026.1004.0', assets, differentialUpdates };
+  for (const { name, text } of compatibilityFeeds(manifest)) {
+    add(name, text);
   }
-  writeFileSync(join(directory, 'release.json'), JSON.stringify({ version: '2026.1004.0', assets, differentialUpdates }));
+  for (const payload of [...assets].filter(a => /\.(zip|exe)$/.test(a.name))) {
+    add(`${payload.name}.blockmap`, gzipSync(JSON.stringify({ version: '2', files: [
+      { name: 'file', offset: 0, sizes: [payload.size], checksums: ['synthetic-block'] },
+    ] })));
+  }
+  writeFileSync(join(directory, 'release.json'), JSON.stringify(manifest));
   writeFileSync(join(directory, 'SHA256SUMS.txt'), assets.map(asset => `${asset.sha256}  ${asset.name}\n`).join(''));
   return { directory, prefix, cleanup: () => rmSync(directory, { recursive: true, force: true }) };
 }
@@ -49,17 +53,30 @@ function replaceFeed(directory, name, contents) {
   writeFileSync(join(directory, 'SHA256SUMS.txt'), manifest.assets.map(asset => `${asset.sha256}  ${asset.name}\n`).join(''));
 }
 
-test('accepts a Windows-only release with both installers and both update feeds', () => {
+test('accepts Windows x64 and both DEBs with matching update feeds', () => {
   const f = fixture();
-  try { assert.deepEqual(verifyReleaseAssets(f.directory), { installers: 2, feeds: 2 }); }
+  try { assert.deepEqual(verifyReleaseAssets(f.directory), { installers: 3, feeds: 3 }); }
   finally { f.cleanup(); }
 });
+
+for (const key of ['schemaVersion', 'artifactSchemaVersion', 'differentialUpdates']) {
+  test(`rejects a release without ${key}`, () => {
+    const f = fixture();
+    try {
+      const file = join(f.directory, 'release.json');
+      const manifest = JSON.parse(readFileSync(file, 'utf8'));
+      delete manifest[key];
+      writeFileSync(file, JSON.stringify(manifest));
+      assert.throws(() => verifyReleaseAssets(f.directory));
+    } finally { f.cleanup(); }
+  });
+}
 
 for (const enabled of [true, false]) {
   test(`validates maps even with differentialUpdates=${enabled}`, () => {
     const f = fixture(enabled);
     try {
-      assert.deepEqual(verifyReleaseAssets(f.directory), { installers: 2, feeds: 2 });
+      assert.deepEqual(verifyReleaseAssets(f.directory), { installers: 3, feeds: 3 });
       const file = `${f.prefix}-win-x64-setup.exe.blockmap`;
       rmSync(join(f.directory, file));
       assert.throws(() => verifyReleaseAssets(f.directory));
@@ -82,7 +99,8 @@ for (const [reason, contents] of [
   });
 }
 
-for (const name of ["G9Agent-2026.1004.0-win-x64-setup.exe", "G9Agent-2026.1004.0-win-arm64-setup.exe", "latest-x64.yml", "latest-arm64.yml"]) {
+for (const name of ["G9Agent-2026.1004.0-win-x64-setup.exe", "G9Agent-2026.1004.0-linux-x64.deb",
+  "G9Agent-2026.1004.0-linux-arm64.deb", "latest-x64.yml", "latest-linux.yml", "latest-linux-arm64.yml"]) {
   test(`refuses publication when ${name} is absent`, () => {
     const f = fixture();
     try {
@@ -93,17 +111,17 @@ for (const name of ["G9Agent-2026.1004.0-win-x64-setup.exe", "G9Agent-2026.1004.
 }
 
 for (const [description, transform] of [
-  ['wrong architecture', feed => feed.replaceAll('win-arm64', 'win-x64')],
+  ['wrong architecture', feed => feed.replaceAll('linux-arm64', 'linux-x64')],
   ['wrong version', feed => feed.replace('version: 2026.1004.0', 'version: 2026.1003.0')],
   ['wrong checksum', feed => feed.replace(/sha512: \S+/, `sha512: ${'A'.repeat(86)}==`)],
   ['wrong size', feed => feed.replace(/size: \d+/, 'size: 1')],
   ['unknown payload', feed => feed.replaceAll('G9Agent-', 'Unknown-')],
 ]) {
-  test(`refuses a Windows ARM64 feed with ${description}`, () => {
+  test(`refuses a Linux ARM64 feed with ${description}`, () => {
     const f = fixture();
     try {
-      const file = join(f.directory, 'latest-arm64.yml');
-      replaceFeed(f.directory, 'latest-arm64.yml', transform(readFileSync(file, 'utf8')));
+      const file = join(f.directory, 'latest-linux-arm64.yml');
+      replaceFeed(f.directory, 'latest-linux-arm64.yml', transform(readFileSync(file, 'utf8')));
       assert.throws(() => verifyReleaseAssets(f.directory));
     } finally { f.cleanup(); }
   });
@@ -117,7 +135,7 @@ test('refuses a stale installer even when the current packages are present', () 
   } finally { f.cleanup(); }
 });
 
-for (const suffix of ['mac-arm64.dmg', 'linux-x64.deb', 'linux-arm64.rpm', 'win-ia32-setup.exe']) {
+for (const suffix of ['mac-arm64.dmg', 'win-arm64-setup.exe', 'linux-arm64.rpm', 'win-ia32-setup.exe']) {
   test(`refuses an extra unsupported installer: ${suffix}`, () => {
     const f = fixture();
     try {

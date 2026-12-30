@@ -1,4 +1,4 @@
-name: Windows Release
+name: Desktop Release
 
 on:
   workflow_dispatch:
@@ -9,7 +9,7 @@ permissions:
   pull-requests: read
 
 concurrency:
-  group: windows-release
+  group: desktop-release
   cancel-in-progress: false
 
 env:
@@ -59,10 +59,10 @@ jobs:
           G9AGENT_RELEASE_STARTED_AT: ${{ steps.started.outputs.started_at }}
         run: node apps/desktop/scripts/detect-release.mjs
 
-  windows:
-    name: Windows
+  packages:
+    name: Packages
     needs: detect
-    uses: ./.github/workflows/desktop-windows.yml
+    uses: ./.github/workflows/desktop-packages.yml
     with:
       release_date: ${{ needs.detect.outputs.release_date }}
       revision: ${{ needs.detect.outputs.revision }}
@@ -72,7 +72,7 @@ jobs:
       release_tag: ${{ steps.metadata.outputs.release_tag }}
     permissions:
       contents: write
-    needs: [detect, windows]
+    needs: [detect, packages]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -86,7 +86,7 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          pattern: g9agent-desktop-windows-*
+          pattern: g9agent-desktop-*
           path: release-assets
           merge-multiple: true
 
@@ -107,7 +107,7 @@ jobs:
           G9AGENT_COMMIT_SHA: ${{ needs.detect.outputs.source_sha }}
         run: node apps/desktop/scripts/create-release-manifest.mjs release-assets
 
-      - name: Verify both Windows installers and updater feeds
+      - name: Verify Windows x64, both DEBs and updater feeds
         run: node apps/desktop/scripts/verify-release-assets.mjs release-assets
 
       - name: Generate installer download links

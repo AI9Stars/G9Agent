@@ -10,7 +10,7 @@ Start with the [contribution rules](../CONTRIBUTING.md). Module READMEs are shor
 ## Setup and operations
 
 - [Source installation](../README_SOURCE_INSTALL.md) and [Docker](../README_DOCKER.md).
-- [Windows releases](release.md), [upstream synchronization](upstream-sync.zh.md), [branding and identity](g9agent-branding.md), [Web updates](web-update.md).
+- [Desktop releases](release.md), [Linux DEB support](ubuntu-desktop-support.md), [upstream synchronization](upstream-sync.zh.md), [branding and identity](g9agent-branding.md), [Web updates](web-update.md).
 - [Test selection](testing.md), [local transcription](funasr-installation.md), [cron scheduling](cron-scheduling.md), [Web search providers](web-search-providers.md).
 
 ## API and protocol reference

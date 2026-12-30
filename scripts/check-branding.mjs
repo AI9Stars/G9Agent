@@ -57,18 +57,20 @@ for (const file of fs.readdirSync('ui/src/i18n/locales/en').filter(name => name.
   inspect(json(`ui/src/i18n/locales/en/${file}`));
 }
 const workflowNames = fs.readdirSync('.github/workflows').filter(name => name.endsWith('.yml')).sort();
-assert.deepEqual(workflowNames, ['desktop-smoke.yml', 'desktop-windows.yml', 'release-retry.yml', 'release.yml']);
+assert.deepEqual(workflowNames, ['desktop-packages.yml', 'desktop-smoke.yml', 'release-retry.yml', 'release.yml']);
 const checks = parse(fs.readFileSync('.github/workflows/desktop-smoke.yml', 'utf8'));
 for (const job of Object.values(checks.jobs)) {
-  if (job.uses) assert.equal(job.uses, './.github/workflows/desktop-windows.yml');
+  if (job.uses) assert.equal(job.uses, './.github/workflows/desktop-packages.yml');
   else assert.equal(job['runs-on'], 'windows-latest');
 }
 assert.equal(app.build.win.signExecutable, false);
 assert.equal(app.build.win.verifyUpdateCodeSignature, false);
-for (const platform of ['mac', 'linux', 'deb', 'rpm']) assert.equal(app.build[platform], undefined);
+assert.deepEqual(app.build.linux.target, ['deb']);
+assert.ok(app.build.deb.depends.includes('libc6 (>= 2.31)'));
+for (const platform of ['mac', 'rpm']) assert.equal(app.build[platform], undefined);
 const release = parse(fs.readFileSync('.github/workflows/release.yml', 'utf8'));
 assert.deepEqual(Object.keys(release.on), ['workflow_dispatch']);
-assert.deepEqual(Object.keys(release.jobs), ['detect', 'windows', 'release']);
+assert.deepEqual(Object.keys(release.jobs), ['detect', 'packages', 'release']);
 
 // Run the namespace audit in CI as well as local upstream-sync worktrees.
 let upstream;
@@ -89,4 +91,4 @@ try { upstream = execFileSync('git', ['remote', 'get-url', 'upstream'], { encodi
     }
   }
 }
-console.log('Branding, ASCII artifact paths and Windows-only workflows verified.');
+console.log('Branding, ASCII artifact paths and desktop workflows verified.');

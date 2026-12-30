@@ -1,9 +1,9 @@
-const isBuild = job => /^Windows \/ (?:(?:Remote worker )?(?:x64|arm64)|Verify remote workers|renderer)$/.test(job.name);
+const isBuild = job => /^Packages \/ (?:Windows x64|(?:Remote worker|DEB) (?:x64|arm64)|Verify remote workers|renderer)$/.test(job.name);
 const isFailure = job => ['failure', 'timed_out'].includes(job.conclusion);
 
 function eligibleRun(run, repository) {
   return Number.isSafeInteger(run?.id) && run.id > 0
-    && run.name === 'Windows Release'
+    && run.name === 'Desktop Release'
     && run.path === '.github/workflows/release.yml'
     && run.head_repository?.full_name === repository
     && run.head_branch === 'main'
@@ -28,7 +28,7 @@ async function retryReleaseBuild({ github, context }) {
   const original = context.payload.workflow_run;
   const repository = `${context.repo.owner}/${context.repo.repo}`;
   const skip = message => ({ retried: false, message });
-  if (!eligibleRun(original, repository)) return skip('No retry: only the first failed manual Windows Release on main is eligible.');
+  if (!eligibleRun(original, repository)) return skip('No retry: only the first failed manual Desktop Release on main is eligible.');
 
   const params = { ...context.repo, run_id: original.id };
   const jobs = await github.paginate('GET /repos/{owner}/{repo}/actions/runs/{run_id}/attempts/{attempt_number}/jobs', {
@@ -70,7 +70,7 @@ async function retryReleaseBuild({ github, context }) {
   await github.request('POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs', params);
   return {
     retried: true,
-    message: `Requested the only automatic build retry for Windows Release run ${original.id}. Successful jobs and release metadata are retained.`,
+    message: `Requested the only automatic build retry for Desktop Release run ${original.id}. Successful jobs and release metadata are retained.`,
   };
 }
 

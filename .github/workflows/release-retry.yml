@@ -2,7 +2,7 @@ name: Retry Release Build
 
 on:
   workflow_run:
-    workflows: [Windows Release]
+    workflows: [Desktop Release]
     types: [completed]
     branches: [main]
 

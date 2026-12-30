@@ -31,7 +31,7 @@ Windows keeps the previous NSIS installation GUID while using the new applicatio
 
 ## Distribution
 
-The installer defaults to the `main` branch of `AI9Stars/G9Agent`. Desktop updates use only this repository's GitHub Releases. Windows x64 and ARM64 are the supported packaging targets; shared cross-platform source remains available. The application does not enable upstream analytics by default.
+The installer defaults to the `main` branch of `AI9Stars/G9Agent`. Desktop updates use only this repository's GitHub Releases. Windows x64 and Linux x64/arm64 DEBs are the supported packaging targets; shared cross-platform source remains available. The application does not enable upstream analytics by default.
 
 The desktop About dialog and Windows copyright field display `Copyright © Ai9Star` in both languages. The GitHub organization remains `AI9Stars`.
 

@@ -7,8 +7,8 @@ const dependencyInput = file => /^(package\.json|pnpm-lock\.yaml|pnpm-workspace\
 const sharedAppearance = file => /^apps\/desktop\/src\/(lightAppearance|interfacePreferences|appearance|startupPresentation|startupStyle|brand)\./.test(file);
 const routingInput = file => /^apps\/desktop\/scripts\/classify-ci-changes(?:\.test)?\.mjs$/.test(file);
 
-// This advisory classifier is independent of the Windows workflow, which
-// always packages both targets for changes matching its path filters.
+// This advisory classifier is independent of the packaging workflow, which
+// always packages all three targets for changes matching its path filters.
 export function needsNativePackaging(files) {
   return files.some(file => {
     if (isDeveloperDoc(file) || (isTestInput(file) && !routingInput(file))) return false;

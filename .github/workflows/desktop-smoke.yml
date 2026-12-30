@@ -146,7 +146,7 @@ jobs:
       - name: Verify renderer entry points and lazy loading
         run: node scripts/check-ui-build-graph.mjs
 
-      - name: Verify branding and Windows-only workflows
+      - name: Verify branding and desktop workflows
         run: node scripts/check-branding.mjs
 
       - name: Test the repeatable namespace sync tool
@@ -205,7 +205,7 @@ jobs:
           server/services/desktopAutoUpdate.test.ts
           server/services/jsonReleaseProvider.test.ts
 
-  windows-package:
-    name: Windows package
+  desktop-package:
+    name: Desktop packages
     needs: [static-checks, checkpoint-regression]
-    uses: ./.github/workflows/desktop-windows.yml
+    uses: ./.github/workflows/desktop-packages.yml

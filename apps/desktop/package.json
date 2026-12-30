@@ -3,7 +3,7 @@
   "productName": "G9Agent",
   "version": "0.1.0",
   "private": true,
-  "description": "Windows Electron shell for G9Agent.",
+  "description": "Windows and Linux Electron shell for G9Agent.",
   "author": "AI9Stars",
   "homepage": "https://github.com/AI9Stars/G9Agent",
   "license": "AGPL-3.0-only",
@@ -14,15 +14,16 @@
     "compile": "tsc -p tsconfig.json",
     "dev": "node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron .",
     "pack": "node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --config electron-builder.config.cjs --dir",
-    "dist:win": "node scripts/check-windows-build-host.mjs && node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --config electron-builder.config.cjs --win --publish never",
+    "dist:win": "pnpm run dist:win:x64",
     "dist:win:x64": "node scripts/check-windows-build-host.mjs x64 && node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --config electron-builder.config.cjs --win --x64 --publish never",
-    "dist:win:arm64": "node scripts/check-windows-build-host.mjs arm64 && node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --config electron-builder.config.cjs --win --arm64 --publish never",
-    "dist:win:portable": "node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --config electron-builder.config.cjs --win portable --publish never",
+    "dist:win:portable": "node scripts/check-windows-build-host.mjs x64 && node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --config electron-builder.config.cjs --win portable --x64 --publish never",
     "download-git-bash": "node scripts/download-git-bash.mjs",
     "download-node": "node scripts/download-node.mjs",
     "download-cua-driver": "node scripts/download-cua-driver.mjs",
     "download-playwright-browsers": "node scripts/download-playwright-browsers.mjs",
-    "test": "node --test scripts/*.test.mjs scripts/*.spec.mjs"
+    "test": "node --test scripts/*.test.mjs scripts/*.spec.mjs",
+    "dist:linux:arm64": "node scripts/check-linux-build-host.mjs arm64 && umask 022 && G9AGENT_DESKTOP_NODE_ARCH=arm64 node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --linux deb --arm64 --config.electronDist=node_modules/electron/dist --publish never",
+    "dist:linux:x64": "node scripts/check-linux-build-host.mjs x64 && umask 022 && G9AGENT_DESKTOP_NODE_ARCH=x64 node scripts/build-runtime.mjs && tsc -p tsconfig.json && electron-builder --linux deb --x64 --config.electronDist=node_modules/electron/dist --publish never && node scripts/normalize-linux-x64-artifact.mjs"
   },
   "dependencies": {
     "@g9agent/config": "workspace:*",
@@ -136,6 +137,51 @@
     "publish": {
       "provider": "generic",
       "url": "https://github.com/AI9Stars/G9Agent/releases/latest/download"
+    },
+    "linux": {
+      "category": "Development",
+      "icon": "resources/icons/linux",
+      "maintainer": "AI9Stars <205732534+AI9Stars@users.noreply.github.com>",
+      "desktop": {
+        "entry": {
+          "Actions": "Uninstall;"
+        },
+        "desktopActions": {
+          "Uninstall": {
+            "Name": "Uninstall G9Agent",
+            "Name[zh_CN]": "卸载九格智能体",
+            "Exec": "g9agent-desktop --uninstall"
+          }
+        }
+      },
+      "syncDesktopName": true,
+      "target": [
+        "deb"
+      ]
+    },
+    "deb": {
+      "depends": [
+        "libc6 (>= 2.31)",
+        "git",
+        "procps",
+        "hicolor-icon-theme",
+        "libgtk-3-0",
+        "libasound2",
+        "libgbm1",
+        "libnotify4",
+        "libnss3",
+        "libxss1",
+        "libxtst6",
+        "libx11-6",
+        "libxi6",
+        "libxext6",
+        "libwayland-client0",
+        "libxkbcommon0",
+        "xdg-utils",
+        "libatspi2.0-0",
+        "libuuid1",
+        "libsecret-1-0"
+      ]
     }
   }
 }
